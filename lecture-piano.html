@@ -4,14 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Pupitre de lecture</title>
-<!-- Pupitre de lecture 1.4.0 — entraînement à la lecture de notes au piano.
+<!-- Pupitre de lecture 1.5.0 — entraînement à la lecture de notes au piano.
      Un seul fichier : HTML, CSS et JavaScript. Glyphes musicaux : Bravura (SIL OFL 1.1).
      1.1 : Répertoire — pièces du domaine public (éditions Mutopia Project) et import MusicXML,
      apprises pas à pas, au tempo ou à l'écoute.
      1.2 : Chopin — 46 pièces (Préludes, Études, Nocturnes, Valses, Mazurkas, Ballades…), niveaux 4 et 5.
      1.3 : Debussy — Arabesques, Clair de lune, quatre Préludes du 1er livre.
      1.4 : Compte — synchronisation avec le coffre second-brain (dépôt GitHub, comme Ascension) ;
-     carnet de notes par pièce, liées ou non à des mesures, recopié dans Obsidian (« Carnet Pupitre »). -->
+     carnet de notes par pièce, liées ou non à des mesures, recopié dans Obsidian (« Carnet Pupitre »).
+     1.5 : Annoter — dessin libre à l'Apple Pencil (ou à la souris) sur la partition : crayon sensible
+     à la pression, surligneur, gomme, annuler/rétablir ; les traits restent accrochés aux notes quand
+     la partition se recompose ; synchronisés dans le coffre (annotations-<pièce>.json). -->
 <meta name="description" content="Entraînement quotidien à la lecture de notes au piano, avec MIDI, métronome, répertoire de pièces du domaine public et suivi des progrès.">
 <meta name="theme-color" content="#0f1216">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -758,6 +761,21 @@ select.input { padding-right: 10px; }
 .mb.noted { position: relative; }
 .mb.noted::after { content: ''; position: absolute; top: 2px; right: 2px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent-strong); }
 .icon-btn.badged { position: relative; }
+.ink-open { min-height: 52px; }
+.ink-open.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.rp-paper.inking { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; cursor: crosshair; box-shadow: inset 0 0 0 3px var(--accent), var(--shadow); }
+.nt .ink-pen path, .nt .ink-hl path { pointer-events: none; }
+.nt .ink-hl path { opacity: 0.5; stroke-linecap: round; stroke-linejoin: round; }
+.ink-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.ink-grp { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ink-btn { min-height: 48px; padding: 0 12px; display: inline-flex; align-items: center; gap: 6px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); font: 600 0.92rem var(--font-ui); cursor: pointer; }
+.ink-btn:hover { border-color: var(--accent); }
+.ink-btn.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.ink-btn:disabled { opacity: 0.4; cursor: default; }
+.ink-sw { width: 36px; height: 36px; border-radius: 50%; border: 2px solid var(--paper-edge, var(--line)); cursor: pointer; }
+.ink-sw.on { box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--accent); }
+.ink-tools .btn.primary { margin-left: auto; }
+@media (max-width: 760px) { .ink-btn span { display: none; } .ink-btn { padding: 0 10px; } .ink-tools .btn.primary { margin-left: 0; } }
 .icon-btn .badge { position: absolute; top: -6px; right: -6px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: var(--accent); color: var(--on-accent); font: 700 0.72rem/20px var(--font-ui); text-align: center; }
 .icon-btn .badge:empty { display: none; }
 .pn-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
@@ -2739,6 +2757,7 @@ const Core = (() => {
       simulator: false,
       pedalStart: true,
       midiOut: true,
+      inkShow: true,
     };
   }
 
@@ -3444,7 +3463,7 @@ const Notation = (() => {
   /**
    * opts : { staves:[{clef}], bars:[mesures de Repertoire], fifths, meter, sym, S, width,
    *          noteCls(id, staff) → classe, showFingering, ariaLabel }
-   * Retour : { svg, width, height, bars:[{x,w,y,h,system}], heads:{id:{x,y,system}}, systems:[{y,h}] }
+   * Retour : { svg, width, height, bars:[{x,w,y,h,system}], heads:{id:{x,y,system}}, systems:[{y,h,top,bottom,x0,x1,tops}], S }
    */
   function pieceScore(opts) {
     const S = opts.S || 11;
@@ -3816,7 +3835,7 @@ const Notation = (() => {
           });
         });
       }
-      sysOut.push({ y: yCursor, h: g.above + (sysBot - sysTop) + g.below, top: sysTop, bottom: sysBot, x0: x0 + hw, x1: sysRight });
+      sysOut.push({ y: yCursor, h: g.above + (sysBot - sysTop) + g.below, top: sysTop, bottom: sysBot, x0: x0 + hw, x1: sysRight, tops: tops.slice() });
       yCursor += g.above + (sysBot - sysTop) + g.below + sysGap;
     });
 
@@ -3852,6 +3871,7 @@ const Notation = (() => {
       bars: barBoxes,
       heads,
       systems: sysOut,
+      S,
     };
 
     /* --- Dessin d'une voix d'une portée dans une mesure --- */
@@ -4868,6 +4888,297 @@ const Store = (() => {
 })();
 
 
+/* ===== ink.js ===== */
+/* ==========================================================================
+   ENCRE — annotations manuscrites sur la partition (Apple Pencil, souris).
+   Un trait n'est pas une image mais un tracé accroché à la musique :
+   - son point d'accroche est repéré par la mesure (fraction de sa largeur),
+     la portée et la hauteur en interlignes. Dans une mesure, chaque note
+     garde la même fraction de la largeur quelle que soit la mise en page :
+     l'accroche suit donc les notes quand la partition se recompose
+     (largeur, orientation, taille de la notation) ;
+   - ses points sont mesurés en interlignes depuis ce point : le dessin garde
+     sa forme (un cercle reste un cercle, un doigté reste lisible) ;
+   - un trait long et horizontal (soufflet, liaison, surlignage d'un passage)
+     a une seconde accroche et s'étire entre les deux ;
+   - les traits écrits d'affilée au même endroit (un mot, « rit. ») partagent
+     la même accroche : les lettres ne s'écartent pas.
+   ========================================================================== */
+const Ink = (() => {
+  'use strict';
+  const Q = 20; // précision des points : 1/20 d'interligne
+  const COLORS = { graphite: '#2f2c28', rouge: '#c0392b', bleu: '#1f5fbf', jaune: '#ffd84d', vert: '#8fe39a', rose: '#ffa8d2' };
+  const NAMES = { graphite: 'Graphite', rouge: 'Rouge', bleu: 'Bleu', jaune: 'Jaune', vert: 'Vert', rose: 'Rose' };
+  const PEN = ['graphite', 'rouge', 'bleu'];
+  const HL = ['jaune', 'vert', 'rose'];
+  const WIDTH = { pen: 0.2, hl: 1.3 }; // en interlignes
+  const f = (v) => (Math.round(v * 100) / 100).toString();
+  const r2 = (v) => Math.round(v * 100) / 100;
+  const r5 = (v) => Math.round(v * 1e5) / 1e5;
+  const color = (k) => COLORS[k] || COLORS.graphite;
+
+  /** Système le plus proche verticalement. */
+  function systemAt(L, y) {
+    let best = 0;
+    let bd = Infinity;
+    L.systems.forEach((s, i) => {
+      const d = y < s.y ? s.y - y : y > s.y + s.h ? y - (s.y + s.h) : 0;
+      if (d < bd) {
+        bd = d;
+        best = i;
+      }
+    });
+    return best;
+  }
+  /** Accroche au point (x, y) de la mise en page L. */
+  function anchorAt(L, x, y) {
+    const S = L.S;
+    const si = systemAt(L, y);
+    const sys = L.systems[si];
+    let bi = -1;
+    let bd = Infinity;
+    L.bars.forEach((b, i) => {
+      if (!b || b.system !== si) return;
+      const d = x < b.x ? b.x - x : x > b.x + b.w ? x - (b.x + b.w) : 0;
+      if (d < bd) {
+        bd = d;
+        bi = i;
+      }
+    });
+    if (bi < 0) return null;
+    const b = L.bars[bi];
+    const fx = Math.min(1, Math.max(0, (x - b.x) / b.w));
+    const ox = (x - (b.x + fx * b.w)) / S;
+    const tops = sys.tops || [sys.top];
+    let st = 0;
+    let sd = Infinity;
+    tops.forEach((t, k) => {
+      const d = y < t ? t - y : y > t + 4 * S ? y - (t + 4 * S) : 0;
+      if (d < sd) {
+        sd = d;
+        st = k;
+      }
+    });
+    return { b: bi, fx: r5(fx), ox: r2(ox), st, dy: r2((y - tops[st]) / S) };
+  }
+  /** Position d'une accroche dans la mise en page L : { x, y, sys }. */
+  function anchorPos(L, a) {
+    if (!a || !L.bars.length) return null;
+    const b = L.bars[Math.min(Math.max(0, a.b | 0), L.bars.length - 1)];
+    if (!b) return null;
+    const sys = L.systems[b.system];
+    const tops = sys.tops || [sys.top];
+    const top = tops[Math.min(a.st || 0, tops.length - 1)];
+    return { x: b.x + (a.fx || 0) * b.w + (a.ox || 0) * L.S, y: top + (a.dy || 0) * L.S, sys: b.system };
+  }
+
+  /* --- points : interlignes ↔ entiers, en différences --- */
+  function encode(v) {
+    const out = [];
+    let px = 0;
+    let py = 0;
+    for (let i = 0; i < v.length; i += 2) {
+      const x = Math.round(v[i] * Q);
+      const y = Math.round(v[i + 1] * Q);
+      out.push(x - px, y - py);
+      px = x;
+      py = y;
+    }
+    return out;
+  }
+  function decode(e) {
+    const out = [];
+    let x = 0;
+    let y = 0;
+    for (let i = 0; i + 1 < e.length; i += 2) {
+      x += e[i];
+      y += e[i + 1];
+      out.push(x / Q, y / Q);
+    }
+    return out;
+  }
+  /** Douglas-Peucker : garde la forme, retire les points superflus (le crayon en envoie jusqu'à 240 par seconde). */
+  function simplify(pts, eps) {
+    if (pts.length < 3) return pts.slice();
+    const keep = new Uint8Array(pts.length);
+    keep[0] = 1;
+    keep[pts.length - 1] = 1;
+    const stack = [[0, pts.length - 1]];
+    while (stack.length) {
+      const [a, b] = stack.pop();
+      const A = pts[a];
+      const B = pts[b];
+      const dx = B.x - A.x;
+      const dy = B.y - A.y;
+      const len2 = dx * dx + dy * dy;
+      let idx = -1;
+      let md = 0;
+      for (let i = a + 1; i < b; i++) {
+        const P = pts[i];
+        let d;
+        if (!len2) d = Math.hypot(P.x - A.x, P.y - A.y);
+        else {
+          const t = Math.max(0, Math.min(1, ((P.x - A.x) * dx + (P.y - A.y) * dy) / len2));
+          d = Math.hypot(P.x - (A.x + t * dx), P.y - (A.y + t * dy));
+        }
+        if (P.p >= 0 && A.p >= 0) d = Math.max(d, Math.abs(P.p - A.p) * eps * 4); // garder les variations de pression
+        if (d > md) {
+          md = d;
+          idx = i;
+        }
+      }
+      if (idx > 0 && md > eps) {
+        keep[idx] = 1;
+        stack.push([a, idx], [idx, b]);
+      }
+    }
+    return pts.filter((_, i) => keep[i]);
+  }
+  function bbox(pts) {
+    const b = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+    for (const p of pts) {
+      if (p.x < b.x0) b.x0 = p.x;
+      if (p.x > b.x1) b.x1 = p.x;
+      if (p.y < b.y0) b.y0 = p.y;
+      if (p.y > b.y1) b.y1 = p.y;
+    }
+    return b;
+  }
+  const union = (a, b) => ({ x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1) });
+  const boxGap = (a, b) => Math.hypot(Math.max(0, a.x0 - b.x1, b.x0 - a.x1), Math.max(0, a.y0 - b.y1, b.y0 - a.y1));
+
+  /**
+   * Trait enregistré à partir des points saisis (coordonnées de la mise en page L).
+   * opts : { id, t, tool, c, w } ; ga : accroche partagée (mot en cours d'écriture).
+   */
+  function make(L, pts, opts, ga) {
+    const S = L.S;
+    if (!pts.length) return null;
+    const sp = simplify(pts, 0.05 * S);
+    const bb = bbox(sp);
+    const W = bb.x1 - bb.x0;
+    const H = bb.y1 - bb.y0;
+    const long = W >= 3 * S && W >= 2.5 * H;
+    let a = null;
+    let z = null;
+    let d = 0;
+    if (long) {
+      const ym = (bb.y0 + bb.y1) / 2;
+      a = anchorAt(L, bb.x0, ym);
+      const zb = anchorAt(L, bb.x1, ym);
+      if (a && zb) {
+        const A = anchorPos(L, a);
+        const B = anchorPos(L, { ...zb, st: a.st, dy: 0 });
+        if (B.x - A.x > 0.5 * S) {
+          z = { b: zb.b, fx: zb.fx, ox: zb.ox };
+          d = Math.round(((B.x - A.x) / S) * 1000) / 1000;
+        }
+      }
+    } else a = ga || anchorAt(L, (bb.x0 + bb.x1) / 2, (bb.y0 + bb.y1) / 2);
+    if (!a) return null;
+    const A = anchorPos(L, a);
+    const rel = [];
+    for (const p of sp) rel.push((p.x - A.x) / S, (p.y - A.y) / S);
+    const s = { id: opts.id, t: opts.t, u: opts.t, tool: opts.tool, c: opts.c, w: opts.w, a, p: encode(rel) };
+    if (z) {
+      s.z = z;
+      s.d = d;
+    }
+    if (sp.some((p) => p.p >= 0)) s.q = sp.map((p) => Math.round(Math.min(1, Math.max(0, p.p)) * 100));
+    return { s, long: !!z, bb };
+  }
+  /** Points d'un trait dans la mise en page L : [{ x, y, p }] (p = -1 sans pression). */
+  function points(L, s) {
+    if (!s || s.del || !s.p) return null;
+    const A = anchorPos(L, s.a);
+    if (!A) return null;
+    const S = L.S;
+    let kx = S;
+    if (s.z && s.d > 0) {
+      const B = anchorPos(L, { ...s.z, st: (s.a && s.a.st) || 0, dy: 0 });
+      if (B && B.sys === A.sys && B.x > A.x + 0.2 * S) kx = (B.x - A.x) / s.d; // s'étire entre ses deux accroches
+    }
+    const v = decode(s.p);
+    const out = [];
+    for (let i = 0, k = 0; i < v.length; i += 2, k++) out.push({ x: A.x + v[i] * kx, y: A.y + v[i + 1] * S, p: s.q ? (s.q[k] != null ? s.q[k] / 100 : 0.5) : -1 });
+    return out;
+  }
+
+  /* --- dessin --- */
+  const circle = (x, y, r) => `M${f(x - r)} ${f(y)}a${f(r)} ${f(r)} 0 1 0 ${f(2 * r)} 0a${f(r)} ${f(r)} 0 1 0 ${f(-2 * r)} 0Z`;
+  function smooth(arr) {
+    let d = '';
+    for (let i = 1; i < arr.length - 1; i++) {
+      const mx = (arr[i][0] + arr[i + 1][0]) / 2;
+      const my = (arr[i][1] + arr[i + 1][1]) / 2;
+      d += `Q${f(arr[i][0])} ${f(arr[i][1])} ${f(mx)} ${f(my)}`;
+    }
+    const z = arr[arr.length - 1];
+    return d + `L${f(z[0])} ${f(z[1])}`;
+  }
+  /** Contour plein d'un trait de crayon, plus épais quand on appuie. r0 : demi-épaisseur nominale. */
+  function penPath(pts, r0) {
+    const n = pts.length;
+    if (!n) return '';
+    const R = pts.map((q) => r0 * (q.p < 0 ? 1 : 0.55 + 0.9 * Math.min(1, Math.max(0, q.p))));
+    const Rs = R.map((r, i) => (R[Math.max(0, i - 1)] + 2 * r + R[Math.min(n - 1, i + 1)]) / 4);
+    let span = 0;
+    for (let i = 1; i < n; i++) span += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+    if (n < 2 || span < r0 * 0.8) return circle(pts[0].x, pts[0].y, Math.max(...Rs) * 1.15);
+    const left = [];
+    const right = [];
+    const tan = (i) => {
+      const a = pts[Math.max(0, i - 1)];
+      const b = pts[Math.min(n - 1, i + 1)];
+      const tx = b.x - a.x;
+      const ty = b.y - a.y;
+      const l = Math.hypot(tx, ty) || 1;
+      return [tx / l, ty / l];
+    };
+    for (let i = 0; i < n; i++) {
+      const [tx, ty] = tan(i);
+      left.push([pts[i].x - ty * Rs[i], pts[i].y + tx * Rs[i]]);
+      right.push([pts[i].x + ty * Rs[i], pts[i].y - tx * Rs[i]]);
+    }
+    const [ex, ey] = tan(n - 1);
+    const [sx, sy] = tan(0);
+    const re = Rs[n - 1];
+    const rs = Rs[0];
+    const P = pts[n - 1];
+    const P0 = pts[0];
+    const L1 = left[n - 1];
+    const R1 = right[n - 1];
+    let d = `M${f(left[0][0])} ${f(left[0][1])}` + smooth(left);
+    d += `Q${f(L1[0] + ex * re)} ${f(L1[1] + ey * re)} ${f(P.x + ex * re)} ${f(P.y + ey * re)}Q${f(R1[0] + ex * re)} ${f(R1[1] + ey * re)} ${f(R1[0])} ${f(R1[1])}`;
+    d += smooth(right.slice().reverse());
+    d += `Q${f(right[0][0] - sx * rs)} ${f(right[0][1] - sy * rs)} ${f(P0.x - sx * rs)} ${f(P0.y - sy * rs)}Q${f(left[0][0] - sx * rs)} ${f(left[0][1] - sy * rs)} ${f(left[0][0])} ${f(left[0][1])}Z`;
+    return d;
+  }
+  /** Ligne lissée (surligneur : épaisseur constante, tracée avec stroke). */
+  function linePath(pts) {
+    if (!pts.length) return '';
+    const a = pts.map((p) => [p.x, p.y]);
+    if (a.length === 1) return `M${f(a[0][0])} ${f(a[0][1])}l0.01 0`;
+    return `M${f(a[0][0])} ${f(a[0][1])}` + smooth(a);
+  }
+  /** Le point (x, y) touche-t-il le trait (à tol près) ? */
+  function hit(pts, x, y, tol) {
+    if (pts.length === 1) return Math.hypot(x - pts[0].x, y - pts[0].y) <= tol;
+    for (let i = 1; i < pts.length; i++) {
+      const A = pts[i - 1];
+      const B = pts[i];
+      const dx = B.x - A.x;
+      const dy = B.y - A.y;
+      const len2 = dx * dx + dy * dy;
+      const t = len2 ? Math.max(0, Math.min(1, ((x - A.x) * dx + (y - A.y) * dy) / len2)) : 0;
+      if (Math.hypot(x - (A.x + t * dx), y - (A.y + t * dy)) <= tol) return true;
+    }
+    return false;
+  }
+  return { COLORS, NAMES, PEN, HL, WIDTH, color, systemAt, anchorAt, anchorPos, encode, decode, simplify, bbox, union, boxGap, make, points, penPath, linePath, hit };
+})();
+
+
 /* ===== depot.js ===== */
 /* ==========================================================================
    DÉPÔT — accès à un dépôt GitHub par l'API REST, depuis le navigateur
@@ -5026,8 +5337,11 @@ const App = (() => {
     meta: { createdAt: Date.now(), lastExportAt: 0, onboarded: false },
     draft: null,
     repertoire: { pieces: {}, custom: [], last: null, filter: 'all' },
+    ink: {}, // annotations manuscrites : { idPièce: { strokes: [...] } }
   };
-  const KEYS = ['settings', 'program', 'sessions', 'diagnostics', 'stats', 'done', 'meta', 'draft', 'repertoire'];
+  const KEYS = ['settings', 'program', 'sessions', 'diagnostics', 'stats', 'done', 'meta', 'draft', 'repertoire', 'ink'];
+  /** Rappel posé par l'écran d'une pièce ouverte, pour redessiner l'encre reçue d'un autre appareil. */
+  let onRemoteInk = null;
   let view = 'home';
   let params = {};
   /** État interne des exercices en cours, exposé pour les tests de bout en bout. */
@@ -5086,6 +5400,7 @@ const App = (() => {
     if (k === 'meta') return { ...S.meta, ...v };
     if (k === 'repertoire') return { pieces: {}, custom: [], last: null, filter: 'all', ...(v && typeof v === 'object' ? v : {}) };
     if (['sessions', 'diagnostics', 'done'].includes(k)) return Array.isArray(v) ? v : [];
+    if (k === 'ink') return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
     return v;
   }
   async function load() {
@@ -5188,6 +5503,11 @@ const App = (() => {
     rhythm: '<path d="M6 18V7M12 18V7M18 18V7"/><path d="M6 7h12" stroke-width="2.6"/><circle cx="4.6" cy="18.2" r="1.7" fill="currentColor"/><circle cx="10.6" cy="18.2" r="1.7" fill="currentColor"/><circle cx="16.6" cy="18.2" r="1.7" fill="currentColor"/>',
     chord: '<circle cx="12" cy="7" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="12" cy="17" r="2.2"/><path d="M3 4.5h18M3 9.5h18M3 14.5h18M3 19.5h18" stroke-width="1"/>',
     book: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 1 6.5 18H20v3H6.5"/>',
+    notebook: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3v18M12.5 8h3.5M12.5 12h3.5"/>',
+    marker: '<path d="M14.2 4.2l5.6 5.6-7.6 7.6H6.6v-5.6z"/><path d="M6.6 17.4L4 20h5"/>',
+    eraser: '<path d="M8.4 19.6l-4-4a1.6 1.6 0 0 1 0-2.3l8.9-8.9a1.6 1.6 0 0 1 2.3 0l4 4a1.6 1.6 0 0 1 0 2.3l-7.6 7.6z"/><path d="M9.2 8.8l6 6M8.4 19.6H20"/>',
+    undo: '<path d="M9 6.5L4.5 11 9 15.5"/><path d="M4.5 11H15a4.5 4.5 0 0 1 0 9h-3"/>',
+    redo: '<path d="M15 6.5l4.5 4.5-4.5 4.5"/><path d="M19.5 11H9a4.5 4.5 0 0 0 0 9h3"/>',
     pen: '<path d="M4 20h4.2L19.4 8.8a2.2 2.2 0 0 0 0-3.1l-1.1-1.1a2.2 2.2 0 0 0-3.1 0L4 15.8z"/><path d="M13.6 6.2l4.2 4.2"/>',
     score: '<rect x="4" y="2.8" width="16" height="18.4" rx="1.8"/><path d="M7 7.5h10M7 10.5h10M7 13.5h10M7 16.5h10" stroke-width="1.1"/><circle cx="10.6" cy="15" r="1.55" fill="currentColor" stroke="none"/><path d="M12 15V9.3l2.6-.8"/>',
   };
@@ -6929,7 +7249,8 @@ const App = (() => {
     main.innerHTML = `<div class="page ex-page rp">
       <div class="ex-bar"><button type="button" class="btn ghost" data-act="back">${icon('back', 20)}<span>Répertoire</span></button>
         <div class="rp-head"><h1 class="h1">${esc(it.title)}</h1><p class="muted">${esc(it.composer)}${it.work ? ' · ' + esc(it.work) : ''}</p></div>
-        <button type="button" class="icon-btn badged" data-act="notes" aria-label="Carnet de la pièce">${icon('pen')}<span class="badge" id="rp-nbadge"></span></button>
+        <button type="button" class="btn secondary ink-open" data-act="ink" title="Annoter la partition au crayon">${icon('pen', 20)}<span>Annoter</span></button>
+        <button type="button" class="icon-btn badged" data-act="notes" aria-label="Carnet de la pièce" title="Carnet de la pièce">${icon('notebook')}<span class="badge" id="rp-nbadge"></span></button>
         <button type="button" class="icon-btn" data-act="info" aria-label="À propos de cette pièce">${icon('book')}</button>
         <button type="button" class="icon-btn" data-act="kbd" aria-label="Afficher le clavier à l’écran">${icon('keys')}</button></div>
       <div class="rp-opts">
@@ -6938,6 +7259,7 @@ const App = (() => {
         <div class="field"><span class="lab">Mesures</span><div class="rp-range">${stepperHTML('rp-from', st.from + off, { min: off, max: nB - 1 + off, label: 'la première mesure' })}<span class="muted">à</span>${stepperHTML('rp-to', st.to + off, { min: off, max: nB - 1 + off, label: 'la dernière mesure' })}<button type="button" class="btn ghost sm" data-act="all">Toute la pièce</button></div></div>
         <div class="field" id="rp-tempo-f"><span class="lab">Tempo (noire)</span>${stepperHTML('rp-tempo', st.tempoQ, { min: 20, max: 220, step: 2, label: 'le tempo' })}</div>
         <label class="switch"><input type="checkbox" id="rp-loop" ${st.loop ? 'checked' : ''}><span class="sw-track"></span><span>En boucle</span></label>
+        <label class="switch" id="rp-inkshow-f" hidden><input type="checkbox" id="rp-inkshow" ${S.settings.inkShow !== false ? 'checked' : ''}><span class="sw-track"></span><span>Annotations</span></label>
       </div>
       <div class="rp-map" id="rp-map" aria-label="Mesures de la pièce"></div>
       <div class="paper score-paper rp-paper" id="rp-paper"></div>
@@ -6976,6 +7298,7 @@ const App = (() => {
       });
       st.rects = new Map($$('.bar-hl', paper).map((r) => [+r.dataset.bar, r]));
       showSel();
+      renderInk();
     }
     function showSel() {
       st.rects.forEach((r, bi) => r.classList.toggle('sel', bi >= st.from && bi <= st.to));
@@ -7035,8 +7358,10 @@ const App = (() => {
     }
     function actions() {
       const a = $('#rp-actions', main);
-      const busy = st.phase === 'wait' || st.phase === 'play' || st.phase === 'listen';
-      if (busy) {
+      const busy = st.phase === 'wait' || st.phase === 'play' || st.phase === 'listen' || st.phase === 'ink';
+      if (st.phase === 'ink') {
+        a.innerHTML = inkToolsHTML();
+      } else if (busy) {
         a.innerHTML = `${st.phase === 'wait' ? `<button type="button" class="btn secondary" data-act="hint">${icon('eye', 20)}<span>Indice</span></button>` : ''}<button type="button" class="btn secondary big" data-act="stop">${icon('pause', 22)}<span>Arrêter</span></button>`;
       } else {
         const lab = st.mode === 'wait' ? 'Commencer' : st.mode === 'tempo' ? 'Lancer le décompte' : 'Écouter le passage';
@@ -7044,6 +7369,7 @@ const App = (() => {
       }
       $('#rp-tempo-f', main).hidden = st.mode === 'wait';
       $$('.rp-opts .chip, .rp-opts .st-btn, .rp-opts input, .rp-opts [data-act]', main).forEach((b) => (b.disabled = busy));
+      Sync.onView(); // fin d'exercice : les envois en attente peuvent partir
     }
     function metrics(html) {
       $('#rp-metrics', main).innerHTML = html || '';
@@ -7327,6 +7653,335 @@ const App = (() => {
       tick();
     }
 
+    /* --- annotations au crayon (voir Ink) --- */
+    const SVGNS = 'http://www.w3.org/2000/svg';
+    const ink = { on: false, tool: 'pen', pen: 'graphite', hl: 'jaune', finger: false, undo: [], redo: [], cur: null, group: null, cache: new Map(), raf: 0, glide: 0, scroll: null, rect: null };
+    const inkData = () => (S.ink[it.id] = S.ink[it.id] || { strokes: [] });
+    const inkLive = () => ((S.ink[it.id] || {}).strokes || []).filter((x) => !x.del);
+    const clone = (o) => JSON.parse(JSON.stringify(o));
+    function inkLayers() {
+      const svg = paper.querySelector('svg.score');
+      if (!svg) return null;
+      let gh = svg.querySelector('g.ink-hl');
+      let gp = svg.querySelector('g.ink-pen');
+      if (!gh) {
+        gh = document.createElementNS(SVGNS, 'g');
+        gh.setAttribute('class', 'ink-hl');
+        svg.insertBefore(gh, svg.firstChild);
+      }
+      if (!gp) {
+        gp = document.createElementNS(SVGNS, 'g');
+        gp.setAttribute('class', 'ink-pen');
+        svg.appendChild(gp);
+      }
+      return { svg, gh, gp };
+    }
+    const hlStyle = (c, wpx) => `fill:none;stroke:${Ink.color(c)};stroke-width:${wpx.toFixed(2)}`;
+    function renderInk() {
+      const g = st.layout && inkLayers();
+      if (!g) return;
+      const show = ink.on || S.settings.inkShow !== false;
+      g.gh.style.display = show ? '' : 'none';
+      g.gp.style.display = show ? '' : 'none';
+      ink.cache.clear();
+      let h1 = '';
+      let h2 = '';
+      const S0 = st.layout.S;
+      for (const s of inkLive()) {
+        const pts = Ink.points(st.layout, s);
+        if (!pts || !pts.length) continue;
+        const r = ((s.w || Ink.WIDTH[s.tool] || 0.2) * S0) / 2;
+        ink.cache.set(s.id, { pts, r });
+        if (s.tool === 'hl') h1 += `<path data-ink="${esc(s.id)}" d="${Ink.linePath(pts)}" style="${hlStyle(s.c, 2 * r)}"/>`;
+        else h2 += `<path data-ink="${esc(s.id)}" d="${Ink.penPath(pts, r)}" style="fill:${Ink.color(s.c)}"/>`;
+      }
+      g.gh.innerHTML = h1;
+      g.gp.innerHTML = h2;
+      const n = inkLive().length;
+      const f = $('#rp-inkshow-f', main);
+      if (f) f.hidden = !n;
+    }
+    function persistInk() {
+      persist('ink');
+      Sync.touchInk(it.id);
+    }
+    function inkHelp() {
+      return ink.finger
+        ? 'Annotation : écris au crayon ou au doigt. Pour faire défiler, utilise la barre des mesures ou touche « Terminer ».'
+        : 'Annotation : écris au crayon sur la partition, le doigt fait défiler. La gomme efface un trait entier.';
+    }
+    function inkToolsHTML() {
+      const tool = (k, ic, lab) => `<button type="button" class="ink-btn${ink.tool === k ? ' on' : ''}" data-ink-tool="${k}" aria-pressed="${ink.tool === k}">${icon(ic, 20)}<span>${lab}</span></button>`;
+      const cols = ink.tool === 'eraser' ? [] : ink.tool === 'hl' ? Ink.HL : Ink.PEN;
+      const cur = ink.tool === 'hl' ? ink.hl : ink.pen;
+      return `<div class="ink-tools" role="toolbar" aria-label="Outils d’annotation">
+        <div class="ink-grp">${tool('pen', 'pen', 'Crayon')}${tool('hl', 'marker', 'Surligneur')}${tool('eraser', 'eraser', 'Gomme')}</div>
+        ${cols.length ? `<div class="ink-grp ink-colors">${cols.map((c) => `<button type="button" class="ink-sw${c === cur ? ' on' : ''}" data-ink-color="${c}" style="background:${Ink.color(c)}" aria-label="${Ink.NAMES[c]}" aria-pressed="${c === cur}" title="${Ink.NAMES[c]}"></button>`).join('')}</div>` : ''}
+        <div class="ink-grp"><button type="button" class="ink-btn" data-ink-act="undo" ${ink.undo.length ? '' : 'disabled'} aria-label="Annuler">${icon('undo', 20)}<span>Annuler</span></button><button type="button" class="ink-btn" data-ink-act="redo" ${ink.redo.length ? '' : 'disabled'} aria-label="Rétablir">${icon('redo', 20)}<span>Rétablir</span></button></div>
+        <label class="switch ink-finger"><input type="checkbox" id="ink-finger" ${ink.finger ? 'checked' : ''}><span class="sw-track"></span><span>Écrire au doigt</span></label>
+        <button type="button" class="btn primary" data-act="ink-done">${icon('check', 20)}<span>Terminer</span></button></div>`;
+    }
+    function inkMode(on) {
+      if (on) {
+        if (st.phase !== 'idle') {
+          stopAll();
+          clearMarks();
+          Wake.off();
+        }
+        Kbd.hide();
+        st.anchor = null;
+        ink.on = true;
+        st.phase = 'ink';
+        paper.classList.add('inking');
+        fb(inkHelp());
+        metrics('');
+      } else {
+        ink.on = false;
+        ink.cur = null;
+        ink.group = null;
+        st.phase = 'idle';
+        paper.classList.remove('inking');
+        fb(idleText());
+      }
+      $('[data-act="ink"]', main).classList.toggle('on', on);
+      renderInk();
+      actions();
+    }
+    function pushUndo(a) {
+      ink.undo.push(a);
+      if (ink.undo.length > 200) ink.undo.shift();
+      ink.redo = [];
+      if (st.phase === 'ink') actions();
+    }
+    function tomb(s) {
+      for (const k of ['a', 'z', 'd', 'p', 'q']) delete s[k];
+      s.del = true;
+      s.u = Date.now();
+    }
+    function tombById(id) {
+      const s = inkData().strokes.find((x) => x.id === id);
+      if (s && !s.del) tomb(s);
+    }
+    function restore(copy) {
+      const list = inkData().strokes;
+      const s = list.find((x) => x.id === copy.id);
+      const back = { ...clone(copy), u: Date.now() };
+      delete back.del;
+      if (s) {
+        for (const k of Object.keys(s)) delete s[k];
+        Object.assign(s, back);
+      } else list.push(back);
+    }
+    function undoRedo(kind) {
+      const from = kind === 'undo' ? ink.undo : ink.redo;
+      const to = kind === 'undo' ? ink.redo : ink.undo;
+      const a = from.pop();
+      if (!a) return;
+      const removeIt = (a.add && kind === 'undo') || (a.del && kind === 'redo');
+      (a.add || a.del).forEach((c) => (removeIt ? tombById(c.id) : restore(c)));
+      to.push(a);
+      ink.group = null;
+      persistInk();
+      renderInk();
+      actions();
+    }
+    // --- saisie
+    function inkPt(e) {
+      const r = ink.rect;
+      return { x: ((e.clientX - r.left) * st.layout.width) / r.width, y: ((e.clientY - r.top) * st.layout.height) / r.height, p: e.pointerType === 'pen' ? e.pressure : -1 };
+    }
+    function drawLive() {
+      ink.raf = 0;
+      const c = ink.cur;
+      const g = c && !c.erase && inkLayers();
+      if (!g) return;
+      let el = g.svg.querySelector('#ink-live');
+      const hl = c.tool === 'hl';
+      if (!el) {
+        el = document.createElementNS(SVGNS, 'path');
+        el.id = 'ink-live';
+        (hl ? g.gh : g.gp).appendChild(el);
+      }
+      const S0 = st.layout.S;
+      const pts = c.varies ? c.pts : c.pts.map((q) => ({ x: q.x, y: q.y, p: -1 }));
+      if (hl) {
+        el.setAttribute('d', Ink.linePath(pts));
+        el.setAttribute('style', hlStyle(ink.hl, Ink.WIDTH.hl * S0));
+      } else {
+        el.setAttribute('d', Ink.penPath(pts, (Ink.WIDTH.pen * S0) / 2));
+        el.setAttribute('style', `fill:${Ink.color(ink.pen)}`);
+      }
+    }
+    function eraseAt(P) {
+      const tol = 0.45 * st.layout.S;
+      for (const s of inkLive()) {
+        const c = ink.cache.get(s.id);
+        if (!c || !Ink.hit(c.pts, P.x, P.y, c.r + tol)) continue;
+        ink.cur.gone.push(clone(s));
+        tomb(s);
+        ink.cache.delete(s.id);
+        const el = paper.querySelector(`[data-ink="${CSS.escape(s.id)}"]`);
+        if (el) el.remove();
+      }
+    }
+    function finishStroke(c) {
+      const L = st.layout;
+      const S0 = L.S;
+      const pts = c.varies ? c.pts : c.pts.map((q) => ({ x: q.x, y: q.y, p: -1 }));
+      const now = Date.now();
+      const bb = Ink.bbox(pts);
+      const sys = Ink.systemAt(L, (bb.y0 + bb.y1) / 2);
+      const g = ink.group;
+      // Un mot écrit trait après trait garde une seule accroche : ses lettres restent ensemble.
+      const join = c.tool === 'pen' && g && c.t - g.end < 1500 && g.sys === sys && Ink.boxGap(bb, g.bb) < 2.5 * S0;
+      const made = Ink.make(L, pts, { id: uid(), t: now, tool: c.tool, c: c.tool === 'hl' ? ink.hl : ink.pen, w: Ink.WIDTH[c.tool] }, join ? g.a : null);
+      if (!made) return;
+      inkData().strokes.push(made.s);
+      if (made.long || c.tool !== 'pen') ink.group = null;
+      else if (join) {
+        g.bb = Ink.union(g.bb, bb);
+        g.end = now;
+      } else ink.group = { a: made.s.a, bb, end: now, sys };
+      pushUndo({ add: [clone(made.s)] });
+      persistInk();
+      renderInk();
+    }
+    // --- le doigt fait défiler (la partition ne défile plus d'elle-même en mode annotation)
+    function scrollStart(e) {
+      cancelAnimationFrame(ink.glide);
+      ink.scroll = { id: e.pointerId, y0: e.clientY, s0: window.scrollY, ly: e.clientY, lt: performance.now(), v: 0, moving: false };
+      try {
+        paper.setPointerCapture(e.pointerId);
+      } catch (err) {
+        /* capture refusée : on suit quand même */
+      }
+    }
+    function scrollMove(e) {
+      const c = ink.scroll;
+      const now = performance.now();
+      const dt = Math.max(1, now - c.lt);
+      if (!c.moving) {
+        // Une paume posée bouge un peu : on ne défile qu'au-delà de 12 px.
+        if (Math.abs(e.clientY - c.y0) < 12) return;
+        c.moving = true;
+        c.y0 = e.clientY;
+      }
+      c.v = 0.8 * ((c.ly - e.clientY) / dt) + 0.2 * c.v;
+      c.ly = e.clientY;
+      c.lt = now;
+      window.scrollTo(0, c.s0 - (e.clientY - c.y0));
+    }
+    function scrollEnd(cancel) {
+      let v = cancel || !ink.scroll.moving || performance.now() - ink.scroll.lt > 80 ? 0 : ink.scroll.v;
+      ink.scroll = null;
+      const step = () => {
+        if (Math.abs(v) < 0.03) return;
+        window.scrollBy(0, v * 16);
+        v *= 0.94;
+        ink.glide = requestAnimationFrame(step);
+      };
+      ink.glide = requestAnimationFrame(step);
+    }
+    paper.addEventListener('pointerdown', (e) => {
+      if (!ink.on || !st.layout) return;
+      if (e.pointerType === 'touch' && !ink.finger) return scrollStart(e);
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      const svg = paper.querySelector('svg.score');
+      if (!svg || ink.cur) return;
+      e.preventDefault();
+      cancelAnimationFrame(ink.glide);
+      ink.scroll = null; // le crayon prend la main sur un doigt (ou une paume) posé avant lui
+      try {
+        paper.setPointerCapture(e.pointerId);
+      } catch (err) {
+        /* capture refusée : on suit quand même */
+      }
+      ink.rect = svg.getBoundingClientRect();
+      const P = inkPt(e);
+      if (ink.tool === 'eraser') {
+        ink.cur = { id: e.pointerId, erase: true, gone: [] };
+        eraseAt(P);
+        return;
+      }
+      ink.cur = { id: e.pointerId, tool: ink.tool === 'hl' ? 'hl' : 'pen', pts: [P], t: Date.now(), pmin: P.p > 0 ? P.p : Infinity, pmax: P.p > 0 ? P.p : -Infinity, varies: false };
+      drawLive();
+    });
+    paper.addEventListener('pointermove', (e) => {
+      if (ink.scroll && e.pointerId === ink.scroll.id) return scrollMove(e);
+      const c = ink.cur;
+      if (!c || e.pointerId !== c.id) return;
+      e.preventDefault();
+      const co = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [];
+      const S0 = st.layout.S;
+      for (const ev of co && co.length ? co : [e]) {
+        const P = inkPt(ev);
+        if (c.erase) {
+          eraseAt(P);
+          continue;
+        }
+        const last = c.pts[c.pts.length - 1];
+        if (P.p > 0) {
+          if (c.pts[0].p <= 0) c.pts[0].p = P.p; // pression de la pose inconnue : celle du premier mouvement
+          c.pmin = Math.min(c.pmin, P.p);
+          c.pmax = Math.max(c.pmax, P.p);
+          if (c.pmax - c.pmin > 0.08) c.varies = true;
+        }
+        if (Math.hypot(P.x - last.x, P.y - last.y) < 0.04 * S0) {
+          if (P.p > last.p) last.p = P.p;
+          continue;
+        }
+        c.pts.push(P);
+      }
+      if (!c.erase && !ink.raf) ink.raf = requestAnimationFrame(drawLive);
+    });
+    const inkEnd = (e) => {
+      if (ink.scroll && e.pointerId === ink.scroll.id) return scrollEnd(e.type === 'pointercancel');
+      const c = ink.cur;
+      if (!c || e.pointerId !== c.id) return;
+      ink.cur = null;
+      cancelAnimationFrame(ink.raf);
+      ink.raf = 0;
+      const live = paper.querySelector('#ink-live');
+      if (live) live.remove();
+      if (c.erase) {
+        if (c.gone.length) {
+          pushUndo({ del: c.gone });
+          persistInk();
+        }
+        return;
+      }
+      if (e.type === 'pointercancel' && c.pts.length < 3) return;
+      finishStroke(c);
+    };
+    paper.addEventListener('pointerup', inkEnd);
+    paper.addEventListener('pointercancel', inkEnd);
+    // iPadOS (Scribble) : sans cela, certains traits du crayon peuvent se perdre.
+    paper.addEventListener('touchmove', (e) => ink.on && e.preventDefault(), { passive: false });
+    main.addEventListener('click', (e) => {
+      const t = e.target.closest('[data-ink-tool]');
+      const c = e.target.closest('[data-ink-color]');
+      const a = e.target.closest('[data-ink-act]');
+      if (t) {
+        ink.tool = t.dataset.inkTool;
+        ink.group = null;
+        actions();
+      } else if (c) {
+        if (ink.tool === 'hl') ink.hl = c.dataset.inkColor;
+        else ink.pen = c.dataset.inkColor;
+        actions();
+      } else if (a && !a.disabled) undoRedo(a.dataset.inkAct);
+    });
+    main.addEventListener('change', (e) => {
+      if (e.target.id === 'ink-finger') {
+        ink.finger = e.target.checked;
+        fb(inkHelp());
+      } else if (e.target.id === 'rp-inkshow') {
+        S.settings.inkShow = e.target.checked;
+        persist('settings');
+        renderInk();
+      }
+    });
+
     /* --- entrées et commandes --- */
     const offIn = Input.on((ev) => {
       if (st.phase === 'wait') onWaitNote(ev);
@@ -7407,6 +8062,8 @@ const App = (() => {
         Kbd.hi = rangeFor()[1];
         Kbd.toggle();
       } else if (act === 'info') pieceInfo(it, () => go('piece', { id: it.id }));
+      else if (act === 'ink') inkMode(st.phase !== 'ink');
+      else if (act === 'ink-done') inkMode(false);
       else if (act === 'notes') pieceNotes(it, { from: st.from, to: st.to, off, nB, onChange: drawMap, onSelect: (a, b) => { setRange(a, b); scrollToBar(a, true); } });
       else if (act === 'all') setRange(0, nB - 1);
       else if (act === 'go') {
@@ -7436,23 +8093,37 @@ const App = (() => {
     let lastW = paper.clientWidth;
     const onResize = () => {
       const w = paper.clientWidth;
-      if (st.phase !== 'idle' || Math.abs(w - lastW) < 40) return;
+      if ((st.phase !== 'idle' && st.phase !== 'ink') || ink.cur || Math.abs(w - lastW) < 40) return;
       lastW = w;
       draw();
     };
     window.addEventListener('resize', onResize);
+    onRemoteInk = () => {
+      if (!ink.cur) renderInk();
+    };
+    const onInkKey = (e) => {
+      if (!ink.on || !(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'z') return;
+      e.preventDefault();
+      undoRedo(e.shiftKey ? 'redo' : 'undo');
+    };
+    document.addEventListener('keydown', onInkKey);
     active = {
       destroy() {
         stopAll();
         Wake.off();
         offIn();
         window.removeEventListener('resize', onResize);
+        cancelAnimationFrame(ink.raf);
+        cancelAnimationFrame(ink.glide);
+        document.removeEventListener('keydown', onInkKey);
+        onRemoteInk = null;
       },
     };
   }
 
   function pieceInfo(it, onChange) {
     const pr = progOf(it.id);
+    const inkCount = ((S.ink[it.id] || {}).strokes || []).filter((x) => !x.del).length;
     const m = mastery(it);
     const runs = (pr.runs || []).slice(-5).reverse();
     const done = pr.status === 'done';
@@ -7466,6 +8137,7 @@ const App = (() => {
           <div><dt>Mesures sûres</dt><dd>${m.sure} sur ${it.nBars} (deux passages sans faute, ou un passage propre au tempo)</dd></div>
           <div><dt>Temps de travail</dt><dd>${fmtDur(pr.totalMs || 0)}</dd></div>
           <div><dt>Tempo visé</dt><dd>${it.tq} à la noire</dd></div>
+          ${inkCount ? `<div><dt>Annotations</dt><dd>${inkCount} trait${inkCount > 1 ? 's' : ''} au crayon</dd></div>` : ''}
           <div><dt>Édition</dt><dd>${esc(it.ed)}${it.url ? ` · <a href="${esc(it.url)}" target="_blank" rel="noopener">fiche et PDF</a>` : ''}</dd></div>
         </dl>
         ${it.c.warn && it.c.warn.length ? `<ul class="ix-warn">${it.c.warn.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
@@ -7478,10 +8150,27 @@ const App = (() => {
                 Sync.gonePartition(it.id);
                 S.repertoire.custom = (S.repertoire.custom || []).filter((c) => c.id !== it.id);
                 delete S.repertoire.pieces[it.id];
+                delete S.ink[it.id];
+                persist('ink', 0, true);
                 if (S.repertoire.last === it.id) S.repertoire.last = null;
                 decoded.delete(it.id);
                 persist('repertoire', 0);
                 go('rep');
+              } }]
+          : []),
+        ...(inkCount
+          ? [{ label: 'Effacer les annotations', kind: 'ghost', act: async () => {
+                if (!(await confirmBox('Effacer les annotations ?', `Les ${inkCount} traits dessinés sur cette partition seront effacés${Sync.conf ? ', ici et dans le coffre' : ''}.`, 'Effacer', true))) return false;
+                const now = Date.now();
+                for (const x of (S.ink[it.id] || {}).strokes || []) {
+                  if (x.del) continue;
+                  for (const k of ['a', 'z', 'd', 'p', 'q']) delete x[k];
+                  x.del = true;
+                  x.u = now;
+                }
+                persist('ink', 0);
+                Sync.touchInk(it.id);
+                onChange && onChange();
               } }]
           : []),
         { label: 'Effacer la progression', kind: 'ghost', act: async () => {
@@ -8641,6 +9330,7 @@ const App = (() => {
           S.meta = { createdAt: Date.now(), lastExportAt: 0, onboarded: false };
           S.draft = null;
           S.repertoire = { pieces: {}, custom: [], last: null, filter: 'all' };
+          S.ink = {};
           decoded.clear();
           persistAll(true);
           applyTheme();
@@ -8657,7 +9347,7 @@ const App = (() => {
   async function exportAll() {
     flushAttempts();
     const attempts = await Store.allAttempts();
-    const data = { app: 'pupitre-lecture', version: 1, exportedAt: new Date().toISOString(), settings: S.settings, program: S.program, sessions: S.sessions, diagnostics: S.diagnostics, stats: S.stats, done: S.done, meta: S.meta, repertoire: S.repertoire, attempts };
+    const data = { app: 'pupitre-lecture', version: 1, exportedAt: new Date().toISOString(), settings: S.settings, program: S.program, sessions: S.sessions, diagnostics: S.diagnostics, stats: S.stats, done: S.done, meta: S.meta, repertoire: S.repertoire, ink: S.ink, attempts };
     exportDialog('Sauvegarde complète', `pupitre-sauvegarde-${today()}.json`, JSON.stringify(data, null, 1), 'application/json');
   }
   function importDialog() {
@@ -8691,7 +9381,8 @@ const App = (() => {
               fbEl.className = 'feedback bad';
               return false;
             }
-            for (const k of ['settings', 'program', 'sessions', 'diagnostics', 'stats', 'done', 'meta', 'repertoire']) if (data[k] != null) S[k] = mergeLoaded(k, data[k]);
+            for (const k of ['settings', 'program', 'sessions', 'diagnostics', 'stats', 'done', 'meta', 'repertoire', 'ink']) if (data[k] != null) S[k] = mergeLoaded(k, data[k]);
+            Sync.touchAllInk();
             S.draft = null;
             persistAll();
             await Store.replaceAttempts(Array.isArray(data.attempts) ? data.attempts : []);
@@ -8728,8 +9419,12 @@ const App = (() => {
   const CARNET = 'Carnet Pupitre.md';
   const PART = /^partition-(.+)\.json$/;
   const partFile = (pid) => `partition-${pid}.json`;
+  const INKF = /^annotations-(.+)\.json$/;
+  const inkFile = (pid) => `annotations-${pid}.json`;
   /** Réglages propres à l'appareil (entrée, port MIDI, latence, micro) : jamais partagés. */
   const LOCAL_SETTINGS = ['input', 'midiPort', 'latencyMs', 'micGate', 'micCalibrated', 'simulator'];
+  /** Pas d'exercice en cours : la synchro peut tourner (sur une pièce : au repos ou en annotation). */
+  const quietNow = () => !FOCUS_VIEWS.has(view) || (view === 'piece' && !!DEBUG.rep && (DEBUG.rep.phase === 'idle' || DEBUG.rep.phase === 'ink'));
   /** Écrans qu'on peut redessiner sans gêner (pas d'exercice en cours). */
   const SAFE_REFRESH = new Set(['home', 'rep', 'progress', 'program', 'settings', 'diag', 'midi']);
   function hashStr(s) {
@@ -8795,7 +9490,7 @@ const App = (() => {
     } catch (e) {
       /* stockage illisible : on repart de zéro */
     }
-    const run = { status: st.conf ? 'idle' : 'off', message: '', warn: '', busy: false, again: false, timer: 0, waiting: false, remoteChanged: false };
+    const run = { status: st.conf ? 'idle' : 'off', message: '', warn: '', busy: false, again: false, timer: 0, waiting: false, remoteChanged: false, inkChanged: false };
     function save() {
       try {
         localStorage.setItem(SYNC_LS, JSON.stringify(st));
@@ -8815,6 +9510,8 @@ const App = (() => {
       }
       if (f === 'seances.json') return { app: 'pupitre', fichier: 'seances', sessions: S.sessions, diagnostics: S.diagnostics, done: S.done };
       if (f === 'statistiques.json') return { app: 'pupitre', fichier: 'statistiques', stats: S.stats };
+      const mi = INKF.exec(f);
+      if (mi) return { app: 'pupitre', fichier: 'annotations', piece: mi[1], strokes: (S.ink[mi[1]] || {}).strokes || [] };
       const mine = new Set((S.repertoire.custom || []).map((c) => c.id));
       const pieces = {};
       for (const [pid, pr] of Object.entries(S.repertoire.pieces || {})) if (!String(pid).startsWith('imp-') || mine.has(pid)) pieces[pid] = pr;
@@ -8867,6 +9564,11 @@ const App = (() => {
         const out = { ...S.repertoire.pieces };
         for (const [pid, pr] of Object.entries(o.pieces || {})) out[pid] = mergePiece(out[pid], pr);
         S.repertoire.pieces = out;
+      } else if (INKF.test(nom)) {
+        const pid = INKF.exec(nom)[1];
+        const strokes = mergeById((S.ink[pid] || {}).strokes, Array.isArray(o.strokes) ? o.strokes : [], (x) => x.id, newer).sort((x, y) => (x.t || 0) - (y.t || 0));
+        S.ink[pid] = { strokes };
+        run.inkChanged = true;
       } else return false;
       const after = hashStr(JSON.stringify(body(nom)));
       st.hashes[nom] = remoteHash;
@@ -8876,18 +9578,31 @@ const App = (() => {
     }
 
     function afterRemoteChange() {
-      ['settings', 'program', 'meta', 'sessions', 'diagnostics', 'done', 'stats', 'repertoire'].forEach((k) => persist(k, 0, true));
+      ['settings', 'program', 'meta', 'sessions', 'diagnostics', 'done', 'stats', 'repertoire', 'ink'].forEach((k) => persist(k, 0, true));
       applyTheme();
       run.remoteChanged = true;
     }
     function removePartition(pid) {
       S.repertoire.custom = (S.repertoire.custom || []).filter((c) => c.id !== pid);
       delete S.repertoire.pieces[pid];
+      delete S.ink[pid];
+      delete st.dirty[inkFile(pid)];
       if (S.repertoire.last === pid) S.repertoire.last = null;
       decoded.delete(pid);
     }
 
     /* --- envoi --- */
+    function msgOf(f) {
+      if (SMSG[f]) return SMSG[f];
+      const mi = INKF.exec(f);
+      if (mi) {
+        const it = library().find((x) => x.id === mi[1]);
+        return `annotations « ${it ? it.title : mi[1]} »`;
+      }
+      return f;
+    }
+    /** La pièce d'un fichier d'annotations existe-t-elle encore (partition importée non supprimée) ? */
+    const inkPieceAlive = (pid) => !String(pid).startsWith('imp-') || (S.repertoire.custom || []).some((c) => c.id === pid);
     async function pushData(d, f) {
       for (let essai = 0; essai < 4; essai++) {
         if (!st.dirty[f]) return;
@@ -8900,7 +9615,7 @@ const App = (() => {
         }
         const t0 = st.dirty[f];
         try {
-          const r = await d.ecrire(f, JSON.stringify({ ...b, t: t0 }, null, 1) + '\n', st.shas[f], `🎹 Pupitre · ${SMSG[f]}`);
+          const r = await d.ecrire(f, JSON.stringify({ ...b, t: t0 }, null, INKF.test(f) ? 0 : 1) + '\n', st.shas[f], `🎹 Pupitre · ${msgOf(f)}`);
           st.shas[f] = r.sha;
           st.hashes[f] = h;
           if (st.dirty[f] === t0) delete st.dirty[f];
@@ -8999,26 +9714,33 @@ const App = (() => {
         let changed = false;
         for (const [nom, sha] of remote) {
           if (st.shas[nom] === sha) continue;
-          if (SFILES[nom] || (PART.test(nom) && !st.gone[nom])) {
+          if (SFILES[nom] || ((PART.test(nom) || INKF.test(nom)) && !st.gone[nom])) {
             if (integrate(nom, await d.lireBlob(sha))) changed = true;
           } else if (nom === CARNET) st.hashes[CARNET] = hashStr(await d.lireBlob(sha)); // écrit par un autre appareil : inutile de le réécrire s'il est identique
-          if (SFILES[nom] || PART.test(nom) || nom === CARNET) st.shas[nom] = sha;
+          if (SFILES[nom] || PART.test(nom) || INKF.test(nom) || nom === CARNET) st.shas[nom] = sha;
         }
-        // Fichiers disparus du coffre : partition supprimée ailleurs, ou fichier à recréer.
-        for (const nom of Object.keys(st.shas)) {
-          if (remote.has(nom)) continue;
+        // Fichiers disparus du coffre : partition supprimée ailleurs (d'abord), ou fichier à recréer.
+        const vanished = Object.keys(st.shas).filter((nom) => !remote.has(nom));
+        vanished.sort((a, b) => Number(!PART.test(a)) - Number(!PART.test(b)));
+        for (const nom of vanished) {
           delete st.shas[nom];
           delete st.hashes[nom];
           const m = PART.exec(nom);
+          const mi = INKF.exec(nom);
           if (m && !st.gone[nom]) {
             removePartition(m[1]);
             changed = true;
           } else if (SFILES[nom]) st.dirty[nom] = st.dirty[nom] || Date.now();
+          else if (mi && !st.gone[nom] && inkPieceAlive(mi[1]) && ((S.ink[mi[1]] || {}).strokes || []).length) st.dirty[nom] = st.dirty[nom] || Date.now();
           delete st.gone[nom];
         }
         if (changed) afterRemoteChange();
         save();
         for (const f of Object.keys(SFILES)) await pushData(d, f);
+        for (const f of Object.keys(st.dirty).filter((x) => INKF.test(x))) {
+          if (inkPieceAlive(INKF.exec(f)[1])) await pushData(d, f);
+          else delete st.dirty[f];
+        }
         for (const c of (S.repertoire.custom || []).slice()) {
           const nom = partFile(c.id);
           if (!st.shas[nom]) await pushNew(d, nom, JSON.stringify(c) + '\n', `🎹 Pupitre · partition « ${c.t || c.id} »`);
@@ -9052,6 +9774,10 @@ const App = (() => {
           run.remoteChanged = false;
           refreshView();
         }
+        if (run.inkChanged) {
+          run.inkChanged = false;
+          if (view === 'piece' && onRemoteInk) onRemoteInk();
+        }
         paint();
         if (run.again || (ok && pending())) schedule(2000);
         else if (run.status === 'offline') schedule(90000);
@@ -9067,7 +9793,7 @@ const App = (() => {
       if (!st.conf) return;
       clearTimeout(run.timer);
       run.waiting = true;
-      if (FOCUS_VIEWS.has(view) && ms > 0) return paint(); // pas pendant un exercice : au retour à un autre écran
+      if (!quietNow() && ms > 0) return paint(); // pas pendant un exercice : au retour à un autre écran
       run.timer = setTimeout(now, ms);
       paint();
     }
@@ -9118,6 +9844,7 @@ const App = (() => {
         // Premier branchement : tout ce qui est ici part vers le coffre et s'y fusionne.
         // Les réglages locaux ne gagnent que si le coffre n'en a pas encore (horodatage minimal).
         for (const f of Object.keys(SFILES)) st.dirty[f] = f === 'reglages.json' ? 1 : Date.now();
+        for (const [pid, v] of Object.entries(S.ink)) if (v && v.strokes && v.strokes.length) st.dirty[inkFile(pid)] = Date.now();
       }
       run.status = 'idle';
       run.message = '';
@@ -9170,11 +9897,25 @@ const App = (() => {
       gonePartition(pid) {
         if (!st.conf) return;
         st.gone[partFile(pid)] = true;
+        if (st.shas[inkFile(pid)]) st.gone[inkFile(pid)] = true;
+        delete st.dirty[inkFile(pid)];
         save();
         schedule(3000);
       },
+      /** Annotations d'une pièce modifiées : son fichier part au prochain envoi. */
+      touchInk(pid) {
+        if (!st.conf) return;
+        st.dirty[inkFile(pid)] = Date.now();
+        save();
+        schedule();
+      },
+      touchAllInk() {
+        if (!st.conf) return;
+        for (const [pid, v] of Object.entries(S.ink)) if (v && v.strokes && v.strokes.length) st.dirty[inkFile(pid)] = Date.now();
+        save();
+      },
       onView() {
-        if (st.conf && run.waiting && !FOCUS_VIEWS.has(view)) schedule(4000);
+        if (st.conf && run.waiting && quietNow()) schedule(4000);
       },
       now,
       schedule,
@@ -9273,7 +10014,7 @@ const App = (() => {
     document.addEventListener('visibilitychange', () => {
       if (!Sync.conf) return;
       if (document.hidden) {
-        if (Sync.pending() && !FOCUS_VIEWS.has(view)) Sync.now();
+        if (Sync.pending() && quietNow()) Sync.now();
       } else if (Date.now() - (Sync.last || 0) > 60000) Sync.schedule(800);
     });
     Sync.paint();
@@ -9281,7 +10022,7 @@ const App = (() => {
   }
   return { boot, S, go, Kbd, DEBUG, Sync, get view() { return view; }, get active() { return active; } };
 })();
-window.Pupitre = { App, Core, Notation, Input, Sound, Store, Repertoire, Depot };
+window.Pupitre = { App, Core, Notation, Input, Sound, Store, Repertoire, Depot, Ink };
 App.boot();
 
 </script>
