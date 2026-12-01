@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Pupitre de lecture</title>
-<!-- Pupitre de lecture 1.5.0 — entraînement à la lecture de notes au piano.
+<!-- Pupitre de lecture 1.5.1 — entraînement à la lecture de notes au piano.
      Un seul fichier : HTML, CSS et JavaScript. Glyphes musicaux : Bravura (SIL OFL 1.1).
      1.1 : Répertoire — pièces du domaine public (éditions Mutopia Project) et import MusicXML,
      apprises pas à pas, au tempo ou à l'écoute.
@@ -14,7 +14,9 @@
      carnet de notes par pièce, liées ou non à des mesures, recopié dans Obsidian (« Carnet Pupitre »).
      1.5 : Annoter — dessin libre à l'Apple Pencil (ou à la souris) sur la partition : crayon sensible
      à la pression, surligneur, gomme, annuler/rétablir ; les traits restent accrochés aux notes quand
-     la partition se recompose ; synchronisés dans le coffre (annotations-<pièce>.json). -->
+     la partition se recompose ; synchronisés dans le coffre (annotations-<pièce>.json).
+     1.5.1 : bouton crayon flottant et translucide, toujours visible au-dessus du dock : annoter
+     (et terminer) sans remonter en haut de la page ; plus de saut de la partition au premier trait. -->
 <meta name="description" content="Entraînement quotidien à la lecture de notes au piano, avec MIDI, métronome, répertoire de pièces du domaine public et suivi des progrès.">
 <meta name="theme-color" content="#0f1216">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -338,6 +340,7 @@ select.input { padding-right: 10px; }
 .switch input:checked + .sw-track { background: var(--accent); }
 .switch input:checked + .sw-track::after { left: 25px; background: var(--on-accent); }
 .switch input:focus-visible + .sw-track { outline: 3px solid var(--accent); outline-offset: 2px; }
+.switch:has(input:disabled) { opacity: 0.45; cursor: default; }
 
 .pill { display: inline-flex; align-items: center; min-height: 28px; padding: 0 12px; border-radius: 999px; background: var(--surface-3); color: var(--text-2); font-size: 0.8rem; font-weight: 700; letter-spacing: 0.03em; white-space: nowrap; }
 .pill.ok { background: rgba(108, 197, 150, 0.18); color: var(--ok); }
@@ -762,6 +765,12 @@ select.input { padding-right: 10px; }
 .mb.noted::after { content: ''; position: absolute; top: 2px; right: 2px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent-strong); }
 .icon-btn.badged { position: relative; }
 .ink-open { min-height: 52px; }
+.ink-fab { position: absolute; right: max(18px, env(safe-area-inset-right, 0px)); bottom: calc(100% - 4px); width: 58px; height: 58px; display: grid; place-items: center; padding: 0; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.28); background: rgba(22, 27, 36, 0.36); color: #fff; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2); opacity: 0.78; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; transition: opacity 0.15s, background 0.15s, transform 0.1s; }
+.ink-fab:hover, .ink-fab:focus-visible { opacity: 1; }
+.ink-fab:active { transform: scale(0.93); }
+.ink-fab.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); opacity: 0.95; }
+.ink-fab.dim { opacity: 0.4; }
+@media print { .ink-fab { display: none; } }
 .ink-open.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 .rp-paper.inking { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; cursor: crosshair; box-shadow: inset 0 0 0 3px var(--accent), var(--shadow); }
 .nt .ink-pen path, .nt .ink-hl path { pointer-events: none; }
@@ -7259,11 +7268,11 @@ const App = (() => {
         <div class="field"><span class="lab">Mesures</span><div class="rp-range">${stepperHTML('rp-from', st.from + off, { min: off, max: nB - 1 + off, label: 'la première mesure' })}<span class="muted">à</span>${stepperHTML('rp-to', st.to + off, { min: off, max: nB - 1 + off, label: 'la dernière mesure' })}<button type="button" class="btn ghost sm" data-act="all">Toute la pièce</button></div></div>
         <div class="field" id="rp-tempo-f"><span class="lab">Tempo (noire)</span>${stepperHTML('rp-tempo', st.tempoQ, { min: 20, max: 220, step: 2, label: 'le tempo' })}</div>
         <label class="switch"><input type="checkbox" id="rp-loop" ${st.loop ? 'checked' : ''}><span class="sw-track"></span><span>En boucle</span></label>
-        <label class="switch" id="rp-inkshow-f" hidden><input type="checkbox" id="rp-inkshow" ${S.settings.inkShow !== false ? 'checked' : ''}><span class="sw-track"></span><span>Annotations</span></label>
+        <label class="switch" id="rp-inkshow-f" title="Afficher ou masquer les annotations au crayon"><input type="checkbox" id="rp-inkshow" ${S.settings.inkShow !== false ? 'checked' : ''}><span class="sw-track"></span><span>Annotations</span></label>
       </div>
       <div class="rp-map" id="rp-map" aria-label="Mesures de la pièce"></div>
       <div class="paper score-paper rp-paper" id="rp-paper"></div>
-      <div class="rp-dock"><div class="rp-dock-in"><p class="feedback left" id="rp-fb" aria-live="polite"></p><div class="rp-metrics" id="rp-metrics"></div><div class="actions" id="rp-actions"></div></div></div>
+      <div class="rp-dock"><button type="button" class="ink-fab" data-act="ink" aria-pressed="false" aria-label="Annoter la partition" title="Annoter la partition">${icon('pen', 26)}</button><div class="rp-dock-in"><p class="feedback left" id="rp-fb" aria-live="polite"></p><div class="rp-metrics" id="rp-metrics"></div><div class="actions" id="rp-actions"></div></div></div>
     </div>`;
     const paper = $('#rp-paper', main);
     const fb = (msg, k = '') => {
@@ -7369,6 +7378,8 @@ const App = (() => {
       }
       $('#rp-tempo-f', main).hidden = st.mode === 'wait';
       $$('.rp-opts .chip, .rp-opts .st-btn, .rp-opts input, .rp-opts [data-act]', main).forEach((b) => (b.disabled = busy));
+      if (!busy) $('#rp-inkshow', main).disabled = !inkLive().length;
+      $('.ink-fab', main).classList.toggle('dim', st.phase === 'wait' || st.phase === 'play' || st.phase === 'listen');
       Sync.onView(); // fin d'exercice : les envois en attente peuvent partir
     }
     function metrics(html) {
@@ -7697,9 +7708,9 @@ const App = (() => {
       }
       g.gh.innerHTML = h1;
       g.gp.innerHTML = h2;
-      const n = inkLive().length;
-      const f = $('#rp-inkshow-f', main);
-      if (f) f.hidden = !n;
+      // L'interrupteur reste toujours en place (pas de saut de la partition sous le crayon) : grisé sans annotation.
+      const sw = $('#rp-inkshow', main);
+      if (sw && st.phase === 'idle') sw.disabled = !inkLive().length;
     }
     function persistInk() {
       persist('ink');
@@ -7743,7 +7754,14 @@ const App = (() => {
         paper.classList.remove('inking');
         fb(idleText());
       }
-      $('[data-act="ink"]', main).classList.toggle('on', on);
+      $$('[data-act="ink"]', main).forEach((b) => {
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-pressed', String(on));
+      });
+      const fab = $('.ink-fab', main);
+      fab.innerHTML = icon(on ? 'check' : 'pen', 26);
+      fab.setAttribute('aria-label', on ? 'Terminer l’annotation' : 'Annoter la partition');
+      fab.title = on ? 'Terminer l’annotation' : 'Annoter la partition';
       renderInk();
       actions();
     }
