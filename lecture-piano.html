@@ -4,12 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Pupitre de lecture</title>
-<!-- Pupitre de lecture 1.3.0 — entraînement à la lecture de notes au piano.
+<!-- Pupitre de lecture 1.4.0 — entraînement à la lecture de notes au piano.
      Un seul fichier : HTML, CSS et JavaScript. Glyphes musicaux : Bravura (SIL OFL 1.1).
      1.1 : Répertoire — pièces du domaine public (éditions Mutopia Project) et import MusicXML,
      apprises pas à pas, au tempo ou à l'écoute.
      1.2 : Chopin — 46 pièces (Préludes, Études, Nocturnes, Valses, Mazurkas, Ballades…), niveaux 4 et 5.
-     1.3 : Debussy — Arabesques, Clair de lune, quatre Préludes du 1er livre. -->
+     1.3 : Debussy — Arabesques, Clair de lune, quatre Préludes du 1er livre.
+     1.4 : Compte — synchronisation avec le coffre second-brain (dépôt GitHub, comme Ascension) ;
+     carnet de notes par pièce, liées ou non à des mesures, recopié dans Obsidian (« Carnet Pupitre »). -->
 <meta name="description" content="Entraînement quotidien à la lecture de notes au piano, avec MIDI, métronome, répertoire de pièces du domaine public et suivi des progrès.">
 <meta name="theme-color" content="#0f1216">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -186,6 +188,8 @@ b, strong { font-weight: 700; }
 .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--text-3); flex: none; }
 .dot.on { background: var(--ok); box-shadow: 0 0 0 4px rgba(108, 197, 150, 0.2); }
 .dot.mid { background: var(--warn); }
+.dot.bad { background: var(--bad); }
+.nav-sync { margin-top: 0; padding-top: 4px; }
 
 .app.focus { grid-template-columns: minmax(0, 1fr); }
 .app.focus .rail { display: none; }
@@ -751,6 +755,21 @@ select.input { padding-right: 10px; }
 .mb.m1 { background: rgba(232, 184, 90, 0.3); color: var(--text); }
 .mb.m2 { background: rgba(108, 197, 150, 0.42); color: var(--text); }
 .mb.sel { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.mb.noted { position: relative; }
+.mb.noted::after { content: ''; position: absolute; top: 2px; right: 2px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent-strong); }
+.icon-btn.badged { position: relative; }
+.icon-btn .badge { position: absolute; top: -6px; right: -6px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: var(--accent); color: var(--on-accent); font: 700 0.72rem/20px var(--font-ui); text-align: center; }
+.icon-btn .badge:empty { display: none; }
+.pn-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.pn-list li { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); }
+.pn-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 0.85rem; color: var(--text-2); }
+.pn-bars { border: 0; cursor: pointer; font: inherit; font-weight: 600; }
+.pn-tools { margin-left: auto; display: flex; gap: 4px; }
+.pn-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.pn-form { display: flex; flex-direction: column; gap: 12px; padding-top: 6px; border-top: 1px solid var(--line); }
+.sy-adv summary { cursor: pointer; color: var(--text-2); font-weight: 600; margin-bottom: 8px; }
+.sy-adv[open] { display: flex; flex-direction: column; gap: 10px; }
+.sy-path { font-family: var(--font-mono); font-size: 0.88em; overflow-wrap: anywhere; }
 .rp-paper { padding: 12px 10px; overflow: visible; }
 .rp-paper .nt { width: 100%; }
 .rp-paper.flash { animation: flashbad 0.4s ease-out; }
@@ -4849,6 +4868,141 @@ const Store = (() => {
 })();
 
 
+/* ===== depot.js ===== */
+/* ==========================================================================
+   DÉPÔT — accès à un dépôt GitHub par l'API REST, depuis le navigateur
+   (même principe que l'appli Ascension). Le jeton n'est envoyé qu'à l'API.
+   ========================================================================== */
+const Depot = (() => {
+  'use strict';
+  const API = 'https://api.github.com';
+
+  class ErreurDepot extends Error {
+    /** code : reseau | jeton | droits | limite | introuvable | conflit | invalide | serveur | saisie */
+    constructor(code, message, statut) {
+      super(message);
+      this.name = 'ErreurDepot';
+      this.code = code;
+      this.statut = statut || 0;
+    }
+  }
+  const enc = new TextEncoder();
+  const dec = new TextDecoder();
+  function versBase64(texte) {
+    const o = enc.encode(texte);
+    let b = '';
+    for (let i = 0; i < o.length; i += 0x8000) b += String.fromCharCode.apply(null, o.subarray(i, i + 0x8000));
+    return btoa(b);
+  }
+  function depuisBase64(b64) {
+    const b = atob(String(b64 || '').replace(/\s+/g, ''));
+    const o = new Uint8Array(b.length);
+    for (let i = 0; i < b.length; i++) o[i] = b.charCodeAt(i);
+    return dec.decode(o);
+  }
+  const chemin = (c) => c.split('/').filter(Boolean).map(encodeURIComponent).join('/');
+  const nettoyer = (s) => String(s || '').trim().replace(/^https?:\/\/github\.com\//i, '').replace(/\.git$/i, '').replace(/^\/+|\/+$/g, '');
+
+  class Github {
+    constructor({ depot, branche, dossier, jeton, api } = {}) {
+      this.depot = nettoyer(depot);
+      this.branche = String(branche || '').trim();
+      this.dossier = String(dossier || '').trim().replace(/^\/+|\/+$/g, '');
+      this.jeton = String(jeton || '').trim();
+      this.api = String(api || API).trim().replace(/\/+$/, '');
+    }
+    get base() {
+      const [p, n] = this.depot.split('/');
+      return `${this.api}/repos/${encodeURIComponent(p || '')}/${encodeURIComponent(n || '')}`;
+    }
+    get ref() {
+      return this.branche ? `?ref=${encodeURIComponent(this.branche)}` : '';
+    }
+    async requete(methode, suite, corps) {
+      const arret = new AbortController();
+      const minuterie = setTimeout(() => arret.abort(), 25000);
+      let r;
+      try {
+        r = await fetch(this.base + suite, {
+          method: methode,
+          cache: 'no-store',
+          signal: arret.signal,
+          headers: {
+            Accept: 'application/vnd.github+json',
+            Authorization: `Bearer ${this.jeton}`,
+            'X-GitHub-Api-Version': '2022-11-28',
+            ...(corps ? { 'Content-Type': 'application/json' } : {}),
+          },
+          body: corps ? JSON.stringify(corps) : undefined,
+        });
+      } catch (e) {
+        throw new ErreurDepot('reseau', 'Connexion impossible : pas de réseau, ou GitHub ne répond pas.');
+      } finally {
+        clearTimeout(minuterie);
+      }
+      if (r.ok) return r.status === 204 ? null : r.json();
+      let message = '';
+      try {
+        message = (await r.json()).message || '';
+      } catch (e) {
+        /* réponse sans corps JSON */
+      }
+      const s = r.status;
+      if (s === 401) throw new ErreurDepot('jeton', 'Jeton refusé : il est faux, expiré ou révoqué.', s);
+      if (s === 403 || s === 429) {
+        if (s === 429 || r.headers.get('x-ratelimit-remaining') === '0' || /rate limit/i.test(message)) throw new ErreurDepot('limite', 'GitHub demande de patienter (trop de requêtes).', s);
+        throw new ErreurDepot('droits', 'Accès refusé : le jeton doit avoir la permission « Contents : Read and write » sur ce dépôt.', s);
+      }
+      if (s === 404) throw new ErreurDepot('introuvable', 'Introuvable : vérifie le nom du dépôt et que le jeton y donne accès.', s);
+      if (s === 409 || (s === 422 && /sha/i.test(message))) throw new ErreurDepot('conflit', 'Le fichier a changé entre-temps.', s);
+      if (s === 422) throw new ErreurDepot('invalide', `GitHub a refusé la requête : ${message || 'requête invalide'}.`, s);
+      if (s >= 500) throw new ErreurDepot('serveur', `GitHub est indisponible pour l’instant (erreur ${s}).`, s);
+      throw new ErreurDepot('serveur', `Réponse inattendue de GitHub (${s}) ${message}`.trim(), s);
+    }
+    /** Vérifie que le dépôt existe et que le jeton peut y écrire. */
+    async verifier() {
+      const info = await this.requete('GET', '');
+      if (info && info.permissions && info.permissions.push === false) throw new ErreurDepot('droits', 'Ce jeton peut lire le dépôt mais pas y écrire : donne-lui « Contents : Read and write ».');
+      return info;
+    }
+    /** Fichiers du dossier des données : [{ nom, sha }] ; dossier absent → []. */
+    async lister() {
+      let l;
+      try {
+        l = await this.requete('GET', `/contents/${chemin(this.dossier)}${this.ref}`);
+      } catch (e) {
+        if (e.code === 'introuvable') return [];
+        throw e;
+      }
+      if (!Array.isArray(l)) throw new ErreurDepot('invalide', 'Le dossier des données indiqué est un fichier.');
+      return l.filter((e) => e.type === 'file').map((e) => ({ nom: e.name, sha: e.sha }));
+    }
+    async lireBlob(sha) {
+      const b = await this.requete('GET', `/git/blobs/${encodeURIComponent(sha)}`);
+      return depuisBase64(b.content);
+    }
+    async lireFichier(nom) {
+      const f = await this.requete('GET', `/contents/${chemin(`${this.dossier}/${nom}`)}${this.ref}`);
+      return { texte: depuisBase64(f.content), sha: f.sha };
+    }
+    /** Crée ou remplace un fichier (un commit). `sha` absent si le fichier est nouveau. */
+    async ecrire(nom, texte, sha, message) {
+      const corps = { message, content: versBase64(texte) };
+      if (sha) corps.sha = sha;
+      if (this.branche) corps.branch = this.branche;
+      const r = await this.requete('PUT', `/contents/${chemin(`${this.dossier}/${nom}`)}`, corps);
+      return { sha: r.content.sha };
+    }
+    async supprimer(nom, sha, message) {
+      const corps = { message, sha };
+      if (this.branche) corps.branch = this.branche;
+      await this.requete('DELETE', `/contents/${chemin(`${this.dossier}/${nom}`)}`, corps);
+    }
+  }
+  return { API, ErreurDepot, Github, versBase64, depuisBase64 };
+})();
+
+
 /* ===== app.js ===== */
 /* ==========================================================================
    APP — écrans, séance guidée, exercices, diagnostic, progrès, programme,
@@ -4899,7 +5053,9 @@ const App = (() => {
   const wait = (ms) => new Promise((r) => setTimeout(r, Math.max(0, ms)));
 
   const persistTimers = {};
-  function persist(key, delay = 250) {
+  /** Enregistre une partie de l'état dans ce navigateur ; `quiet` : sans la marquer « à envoyer » au coffre. */
+  function persist(key, delay = 250, quiet = false) {
+    if (!quiet) Sync.touch(key);
     clearTimeout(persistTimers[key]);
     persistTimers[key] = setTimeout(async () => {
       const ok = await Store.set(key, S[key]);
@@ -4909,8 +5065,8 @@ const App = (() => {
       }
     }, delay);
   }
-  function persistAll() {
-    KEYS.forEach((k) => persist(k, 0));
+  function persistAll(quiet = false) {
+    KEYS.forEach((k) => persist(k, 0, quiet));
   }
   function mergeLoaded(k, v) {
     if (k === 'settings') {
@@ -5032,6 +5188,7 @@ const App = (() => {
     rhythm: '<path d="M6 18V7M12 18V7M18 18V7"/><path d="M6 7h12" stroke-width="2.6"/><circle cx="4.6" cy="18.2" r="1.7" fill="currentColor"/><circle cx="10.6" cy="18.2" r="1.7" fill="currentColor"/><circle cx="16.6" cy="18.2" r="1.7" fill="currentColor"/>',
     chord: '<circle cx="12" cy="7" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="12" cy="17" r="2.2"/><path d="M3 4.5h18M3 9.5h18M3 14.5h18M3 19.5h18" stroke-width="1"/>',
     book: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 1 6.5 18H20v3H6.5"/>',
+    pen: '<path d="M4 20h4.2L19.4 8.8a2.2 2.2 0 0 0 0-3.1l-1.1-1.1a2.2 2.2 0 0 0-3.1 0L4 15.8z"/><path d="M13.6 6.2l4.2 4.2"/>',
     score: '<rect x="4" y="2.8" width="16" height="18.4" rx="1.8"/><path d="M7 7.5h10M7 10.5h10M7 13.5h10M7 16.5h10" stroke-width="1.1"/><circle cx="10.6" cy="15" r="1.55" fill="currentColor" stroke="none"/><path d="M12 15V9.3l2.6-.8"/>',
   };
   const icon = (name, size = 24) => `<svg class="ic" viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${ICONS[name] || ''}</svg>`;
@@ -5055,7 +5212,7 @@ const App = (() => {
     $('#rail').innerHTML =
       `<div class="brand" aria-hidden="true"><span class="brand-mark">${icon('stand', 26)}</span><span class="brand-name">Pupitre</span></div>` +
       NAV.map(([id, label, ic]) => `<button type="button" class="nav-item" data-nav="${id}" aria-label="${label}">${icon(ic)}<span>${label}</span></button>`).join('') +
-      `<div class="nav-status" id="nav-status" aria-live="polite"></div>`;
+      `<div class="nav-status" id="nav-status" aria-live="polite"></div><div class="nav-status nav-sync" id="nav-sync"></div>`;
     $('#rail').addEventListener('click', (e) => {
       const b = e.target.closest('[data-nav]');
       if (b) go(b.dataset.nav);
@@ -5083,6 +5240,7 @@ const App = (() => {
     view = v;
     params = p;
     render();
+    Sync.onView();
   }
   function render() {
     $$('#rail [data-nav]').forEach((b) => {
@@ -6552,6 +6710,7 @@ const App = (() => {
   const progOf = (id) => S.repertoire.pieces[id] || blankProg();
   function progW(id) {
     if (!S.repertoire.pieces[id]) S.repertoire.pieces[id] = blankProg();
+    S.repertoire.pieces[id].u = Date.now();
     return S.repertoire.pieces[id];
   }
   /** Mesures sûres : deux passages sans faute (pas à pas, deux mains, ou au tempo). */
@@ -6770,6 +6929,7 @@ const App = (() => {
     main.innerHTML = `<div class="page ex-page rp">
       <div class="ex-bar"><button type="button" class="btn ghost" data-act="back">${icon('back', 20)}<span>Répertoire</span></button>
         <div class="rp-head"><h1 class="h1">${esc(it.title)}</h1><p class="muted">${esc(it.composer)}${it.work ? ' · ' + esc(it.work) : ''}</p></div>
+        <button type="button" class="icon-btn badged" data-act="notes" aria-label="Carnet de la pièce">${icon('pen')}<span class="badge" id="rp-nbadge"></span></button>
         <button type="button" class="icon-btn" data-act="info" aria-label="À propos de cette pièce">${icon('book')}</button>
         <button type="button" class="icon-btn" data-act="kbd" aria-label="Afficher le clavier à l’écran">${icon('keys')}</button></div>
       <div class="rp-opts">
@@ -6823,9 +6983,14 @@ const App = (() => {
     }
     function drawMap() {
       const pr = progOf(it.id);
+      const live = (pr.notes || []).filter((n) => !n.del);
+      const noted = new Set();
+      for (const n of live) if (n.from != null) for (let i = n.from; i <= (n.to != null ? n.to : n.from); i++) noted.add(i);
       $('#rp-map', main).innerHTML = piece.bars
-        .map((b, bi) => `<button type="button" class="mb m${barLevel(pr, bi)}${bi >= st.from && bi <= st.to ? ' sel' : ''}" data-bar="${bi}" aria-label="Mesure ${bi + off}">${(bi + off) % 4 === 1 || bi === 0 || nB <= 24 ? bi + off : ''}</button>`)
+        .map((b, bi) => `<button type="button" class="mb m${barLevel(pr, bi)}${bi >= st.from && bi <= st.to ? ' sel' : ''}${noted.has(bi) ? ' noted' : ''}" data-bar="${bi}" aria-label="Mesure ${bi + off}${noted.has(bi) ? ', avec une note' : ''}">${(bi + off) % 4 === 1 || bi === 0 || nB <= 24 ? bi + off : ''}</button>`)
         .join('');
+      const bd = $('#rp-nbadge', main);
+      if (bd) bd.textContent = live.length ? String(live.length) : '';
     }
     const setCls = (ids, cls, on = true) => {
       for (const id of ids) {
@@ -7242,6 +7407,7 @@ const App = (() => {
         Kbd.hi = rangeFor()[1];
         Kbd.toggle();
       } else if (act === 'info') pieceInfo(it, () => go('piece', { id: it.id }));
+      else if (act === 'notes') pieceNotes(it, { from: st.from, to: st.to, off, nB, onChange: drawMap, onSelect: (a, b) => { setRange(a, b); scrollToBar(a, true); } });
       else if (act === 'all') setRange(0, nB - 1);
       else if (act === 'go') {
         if (st.mode === 'wait') startWait();
@@ -7308,7 +7474,8 @@ const App = (() => {
       actions: [
         ...(it.src === 'mine'
           ? [{ label: 'Supprimer la partition', kind: 'danger', act: async () => {
-                if (!(await confirmBox('Supprimer cette partition ?', 'La partition importée et sa progression seront retirées de ce navigateur.', 'Supprimer', true))) return false;
+                if (!(await confirmBox('Supprimer cette partition ?', `La partition importée, sa progression et ses notes seront retirées ${Sync.conf ? 'de ce navigateur et du coffre' : 'de ce navigateur'}.`, 'Supprimer', true))) return false;
+                Sync.gonePartition(it.id);
                 S.repertoire.custom = (S.repertoire.custom || []).filter((c) => c.id !== it.id);
                 delete S.repertoire.pieces[it.id];
                 if (S.repertoire.last === it.id) S.repertoire.last = null;
@@ -7318,8 +7485,9 @@ const App = (() => {
               } }]
           : []),
         { label: 'Effacer la progression', kind: 'ghost', act: async () => {
-            if (!(await confirmBox('Effacer la progression ?', 'Les mesures sûres et l’historique de cette pièce seront remis à zéro.', 'Effacer', true))) return false;
-            delete S.repertoire.pieces[it.id];
+            if (!(await confirmBox('Effacer la progression ?', 'Les mesures sûres et l’historique de cette pièce seront remis à zéro. Les notes du carnet sont gardées.', 'Effacer', true))) return false;
+            const notes = progOf(it.id).notes;
+            S.repertoire.pieces[it.id] = { ...blankProg(), reset: Date.now(), u: Date.now(), ...(notes && notes.length ? { notes } : {}) };
             persist('repertoire', 0);
             onChange && onChange();
           } },
@@ -7332,6 +7500,98 @@ const App = (() => {
         { label: 'Fermer', kind: 'primary' },
       ],
     });
+  }
+  /** Carnet d'une pièce : notes datées, éventuellement liées à des mesures. */
+  function pieceNotes(it, { from, to, off, nB, onChange, onSelect }) {
+    const id = 'pn-' + uid();
+    let editing = null;
+    const live = () => (progOf(it.id).notes || []).filter((n) => !n.del).sort((a, b) => (b.t || 0) - (a.t || 0));
+    const bars = (n) => (n.from == null ? '' : `mes. ${n.from + off}${n.to != null && n.to !== n.from ? `–${n.to + off}` : ''}`);
+    const sel = `${from + off}${to !== from ? `–${to + off}` : ''}`;
+    const listHTML = () => {
+      const l = live();
+      if (!l.length) return '<p class="muted pn-empty">Aucune note pour l’instant : doigtés, passages qui coincent, idées d’interprétation, consignes de ton professeur…</p>';
+      return `<ul class="pn-list">${l
+        .map((n) => `<li data-nid="${esc(n.id)}"><div class="pn-meta"><span class="pn-date">${frDate(C.isoDate(new Date(n.t)), { day: 'numeric', month: 'short', year: 'numeric' })}${n.u && n.u - n.t > 60000 ? ' · modifiée' : ''}</span>${n.from != null ? `<button type="button" class="pill accent pn-bars" data-pn="go" title="Sélectionner ces mesures">${bars(n)}</button>` : ''}<span class="pn-tools"><button type="button" class="btn ghost sm" data-pn="edit">Modifier</button><button type="button" class="btn ghost sm" data-pn="del">Supprimer</button></span></div><p class="pn-text">${esc(n.text)}</p></li>`)
+        .join('')}</ul>`;
+    };
+    const m = modal({
+      title: `Carnet · ${it.title}`,
+      wide: true,
+      body: `<div id="${id}-list">${listHTML()}</div>
+        <div class="pn-form">
+          <label class="field"><span class="lab" id="${id}-lab">Nouvelle note</span><textarea class="input" id="${id}-txt" rows="3" placeholder="Ce que tu veux retenir sur cette pièce…"></textarea></label>
+          ${nB > 1 ? `<label class="switch"><input type="checkbox" id="${id}-bars"><span class="sw-track"></span><span>Liée aux mesures ${sel} (la sélection actuelle)</span></label>` : ''}
+          <div class="actions"><button type="button" class="btn primary" data-pn="save">${icon('check', 20)}<span id="${id}-btn">Ajouter la note</span></button><button type="button" class="btn ghost" data-pn="cancel" id="${id}-cancel" hidden>Annuler la modification</button></div>
+        </div>
+        ${Sync.conf ? '<p class="sub">Enregistré dans le coffre avec la pièce ; lisible dans Obsidian, note « Carnet Pupitre ».</p>' : ''}`,
+      actions: [{ label: 'Fermer', kind: 'secondary' }],
+    });
+    const el = m.el;
+    const txt = $(`#${id}-txt`, el);
+    const refresh = () => {
+      $(`#${id}-list`, el).innerHTML = listHTML();
+      onChange && onChange();
+    };
+    const resetForm = () => {
+      editing = null;
+      txt.value = '';
+      $(`#${id}-lab`, el).textContent = 'Nouvelle note';
+      $(`#${id}-btn`, el).textContent = 'Ajouter la note';
+      $(`#${id}-cancel`, el).hidden = true;
+    };
+    el.addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-pn]');
+      if (!b) return;
+      const what = b.dataset.pn;
+      const li = b.closest('[data-nid]');
+      const pr = progOf(it.id);
+      const n = li ? (pr.notes || []).find((x) => x.id === li.dataset.nid) : null;
+      if (what === 'save') {
+        const text = txt.value.trim();
+        if (!text) {
+          txt.focus();
+          return;
+        }
+        const w = progW(it.id);
+        w.notes = w.notes || [];
+        const now = Date.now();
+        const linked = $(`#${id}-bars`, el);
+        if (editing) {
+          const x = w.notes.find((y) => y.id === editing);
+          if (x) Object.assign(x, { text, u: now });
+        } else {
+          const note = { id: uid(), t: now, u: now, text };
+          if (linked && linked.checked) Object.assign(note, { from, to });
+          w.notes.push(note);
+        }
+        persist('repertoire', 0);
+        toast(editing ? 'Note modifiée' : 'Note ajoutée');
+        resetForm();
+        refresh();
+      } else if (what === 'cancel') resetForm();
+      else if (what === 'edit' && n) {
+        editing = n.id;
+        txt.value = n.text;
+        $(`#${id}-lab`, el).textContent = `Modifier la note du ${frDate(C.isoDate(new Date(n.t)), { day: 'numeric', month: 'long' })}`;
+        $(`#${id}-btn`, el).textContent = 'Enregistrer la modification';
+        $(`#${id}-cancel`, el).hidden = false;
+        txt.focus();
+      } else if (what === 'del' && n) {
+        if (!(await confirmBox('Supprimer cette note ?', esc(n.text.length > 120 ? n.text.slice(0, 120) + '…' : n.text), 'Supprimer', true))) return;
+        const w = progW(it.id);
+        const x = (w.notes || []).find((y) => y.id === n.id);
+        if (x) Object.assign(x, { del: true, text: '', u: Date.now() }); // trace gardée pour que la suppression atteigne les autres appareils
+        if (editing === n.id) resetForm();
+        persist('repertoire', 0);
+        refresh();
+        txt.focus();
+      } else if (what === 'go' && n) {
+        m.close();
+        onSelect && onSelect(C.clamp(n.from, 0, nB - 1), C.clamp(n.to != null ? n.to : n.from, 0, nB - 1));
+      }
+    });
+    setTimeout(() => txt.focus(), 60);
   }
   /** Tuiles de l'accueil : pièces en cours, sinon premières pièces conseillées. */
   function repHomeTiles() {
@@ -7379,8 +7639,9 @@ const App = (() => {
       banners += banner('info', `Le programme a commencé le ${frDate(S.program.startDate, { day: 'numeric', month: 'long' })}. Indique la dernière pièce de la semaine 1 que tu as déjà lue.`, `${stepperHTML('ob-last', Math.min(18, C.daysBetween(S.program.startDate, t) * 3), { min: 0, max: 18, label: 'la dernière pièce lue' })}<button type="button" class="btn primary sm" data-act="onboard">Valider</button><button type="button" class="btn ghost sm" data-act="onboard-skip">Plus tard</button>`);
     }
     if (due != null) banners += banner('accent', `Diagnostic de la semaine ${due} à faire : six tests guidés, environ 20 minutes.`, `<button type="button" class="btn primary sm" data-act="diag">${icon('gauge', 18)}<span>Commencer</span></button>`);
+    if (Sync.conf && Sync.status === 'error') banners += banner('warn', `Synchronisation avec le coffre impossible : ${esc(Sync.message)}`, `<button type="button" class="btn primary sm" data-act="syncfix">${icon('sliders', 18)}<span>Réglages</span></button>`);
     const lastExp = S.meta.lastExportAt;
-    if (S.sessions.length && Date.now() - (lastExp || S.meta.createdAt) > 7 * 86400000) {
+    if (!Sync.conf && S.sessions.length && Date.now() - (lastExp || S.meta.createdAt) > 7 * 86400000) {
       const days = lastExp ? Math.floor((Date.now() - lastExp) / 86400000) : null;
       banners += banner('warn', days != null ? `Dernière sauvegarde il y a ${days} jours.` : 'Tu n’as encore jamais sauvegardé tes données.', `<button type="button" class="btn primary sm" data-act="backup">${icon('save', 18)}<span>Sauvegarder</span></button>`);
     }
@@ -7442,6 +7703,7 @@ const App = (() => {
       else if (act === 'midi') go('midi');
       else if (act === 'rep') go('rep');
       else if (act === 'backup') exportAll();
+      else if (act === 'syncfix') go('settings');
       else if (act === 'onboard' || act === 'onboard-skip') {
         if (act === 'onboard') {
           const last = stepVal(main, 'ob-last');
@@ -8284,6 +8546,7 @@ const App = (() => {
     const b = st.blocks;
     main.innerHTML = `<div class="page settings"><header class="page-head"><p class="eyebrow">Pupitre</p><h1 class="display">Réglages</h1></header>
       <div class="settings-grid">
+        ${syncCardHTML()}
         <section class="card"><h2 class="h2">Entrée</h2>
           <div class="field"><span class="lab">Entrée active</span>${chipsHTML('input', [['auto', 'Automatique'], ['midi', 'MIDI'], ['mic', 'Micro'], ['touch', 'Clavier à l’écran']], st.input)}<span class="sub">Automatique : MIDI si un piano est branché, sinon micro s’il est activé, sinon clavier à l’écran.</span></div>
           <div class="field"><span class="lab">Seuil d’arrêt (en temps)</span>${stepperHTML('set-stop', st.stopBeats, { min: 1, max: 6, label: 'le seuil d’arrêt' })}<span class="sub">Un arrêt = aucune note jouée pendant plus de ${st.stopBeats} temps.</span></div>
@@ -8307,9 +8570,9 @@ const App = (() => {
           <div class="field"><span class="lab">Taille de la notation</span>${chipsHTML('notation', [['m', 'Normale'], ['l', 'Grande'], ['xl', 'Très grande']], st.notation)}</div>
           <div class="field"><span class="lab">Numérotation des octaves</span>${chipsHTML('octaves', [['fr', 'Française : do central = do3'], ['intl', 'Internationale : do central = do4']], st.octaves)}</div></section>
         <section class="card"><h2 class="h2">Sauvegardes</h2>
-          <p class="muted">Séances, progrès du répertoire et partitions importées restent dans ce navigateur (${Store.mode === 'idb' ? 'IndexedDB' : 'mémoire seulement'}). Dernière sauvegarde : ${S.meta.lastExportAt ? frDate(C.isoDate(new Date(S.meta.lastExportAt)), { day: 'numeric', month: 'long' }) : 'jamais'}.</p>
+          <p class="muted">${Sync.conf ? `Tes données sont enregistrées dans le coffre, et ce navigateur en garde une copie (${Store.mode === 'idb' ? 'IndexedDB' : 'mémoire seulement'}). L’export JSON reste possible.` : `Séances, progrès du répertoire, notes et partitions importées restent dans ce navigateur (${Store.mode === 'idb' ? 'IndexedDB' : 'mémoire seulement'}), sauf si tu connectes le coffre ci-dessus. Dernière sauvegarde : ${S.meta.lastExportAt ? frDate(C.isoDate(new Date(S.meta.lastExportAt)), { day: 'numeric', month: 'long' }) : 'jamais'}.`}</p>
           <div class="actions wrap"><button type="button" class="btn primary" data-act="export">${icon('save', 20)}<span>Exporter tout (JSON)</span></button><button type="button" class="btn secondary" data-act="import">Importer une sauvegarde</button><button type="button" class="btn secondary" data-act="csv">Journal (CSV)</button></div>
-          <div class="actions wrap"><button type="button" class="btn danger" data-act="wipe">Effacer toutes les données</button></div></section>
+          <div class="actions wrap"><button type="button" class="btn danger" data-act="wipe">${Sync.conf ? 'Effacer et recharger depuis le coffre' : 'Effacer toutes les données'}</button></div></section>
         <section class="card help"><h2 class="h2">Brancher le Clavinova</h2><ol class="help-list">
           <li>Câble USB-C vers USB-B : côté USB-C dans l’iPad, côté USB-B (carré) dans le port <b>USB TO HOST</b> sous le clavier, à gauche.</li>
           <li>Allume le piano, puis ouvre l’app dans <b>MIDIWeb Browser</b>.</li>
@@ -8348,7 +8611,8 @@ const App = (() => {
       const a = e.target.closest('[data-act]');
       if (!a) return;
       const act = a.dataset.act;
-      if (act === 'export') exportAll();
+      if (act.startsWith('sy-')) syncCardAct(act, main);
+      else if (act === 'export') exportAll();
       else if (act === 'import') importDialog();
       else if (act === 'csv') exportDialog('Journal en CSV', `journal-piano-${today()}.csv`, C.sessionsToCSV(S.sessions), 'text/csv');
       else if (act === 'testclick') {
@@ -8365,7 +8629,8 @@ const App = (() => {
           testMetro = null;
         }, 4200);
       } else if (act === 'wipe') {
-        if (await confirmBox('Effacer toutes les données ?', 'Séances, diagnostics, statistiques, programme, répertoire (progrès et partitions importées) et réglages seront supprimés de ce navigateur. Exporte d’abord une sauvegarde si tu veux les garder.', 'Tout effacer', true)) {
+        const cloud = !!Sync.conf;
+        if (await confirmBox(cloud ? 'Effacer ce navigateur et recharger ?' : 'Effacer toutes les données ?', cloud ? 'Les données de ce navigateur sont effacées puis rechargées depuis le coffre. Rien n’est supprimé dans le coffre ; les modifications pas encore envoyées sont perdues.' : 'Séances, diagnostics, statistiques, programme, répertoire (progrès, notes et partitions importées) et réglages seront supprimés de ce navigateur. Exporte d’abord une sauvegarde si tu veux les garder.', cloud ? 'Effacer et recharger' : 'Tout effacer', true)) {
           await Store.clearAll();
           S.settings = C.defaultSettings();
           S.program = C.defaultProgram();
@@ -8376,10 +8641,12 @@ const App = (() => {
           S.meta = { createdAt: Date.now(), lastExportAt: 0, onboarded: false };
           S.draft = null;
           S.repertoire = { pieces: {}, custom: [], last: null, filter: 'all' };
-          persistAll();
+          decoded.clear();
+          persistAll(true);
           applyTheme();
-          toast('Données effacées');
+          toast(cloud ? 'Rechargement depuis le coffre…' : 'Données effacées');
           go('home');
+          if (cloud) Sync.reload();
         }
       }
     });
@@ -8440,6 +8707,540 @@ const App = (() => {
   }
 
   /* =====================================================================
+     5 ter. COMPTE : synchronisation avec le coffre (dépôt GitHub)
+     Même principe qu'Ascension : l'app lit et écrit des fichiers JSON dans
+     un dossier du dépôt, par l'API GitHub. IndexedDB reste la copie locale
+     (hors ligne) ; les modifications partent par lots, jamais pendant un
+     exercice. Chaque fichier n'est écrit que par Pupitre.
+       reglages.json      réglages partagés, programme   (le plus récent gagne)
+       seances.json       séances, diagnostics, pièces lues (union)
+       statistiques.json  temps de réaction par note     (le plus récent par note)
+       repertoire.json    progrès et notes par pièce     (fusion par pièce, par note)
+       partition-<id>.json  une partition importée
+       Carnet Pupitre.md  notes lisibles dans Obsidian (généré, lecture seule)
+     ===================================================================== */
+  const SYNC_LS = 'pupitre.sync';
+  const SYNC_DEF = { depot: 'Benja00-git/second-brain', dossier: '20 - Zones de vie/Passions/Piano/Pupitre', branche: '' };
+  const SFILES = { 'reglages.json': ['settings', 'program', 'meta'], 'seances.json': ['sessions', 'diagnostics', 'done'], 'statistiques.json': ['stats'], 'repertoire.json': ['repertoire'] };
+  const SMSG = { 'reglages.json': 'réglages', 'seances.json': 'séances', 'statistiques.json': 'statistiques', 'repertoire.json': 'répertoire' };
+  const FILE_OF = {};
+  for (const [f, ks] of Object.entries(SFILES)) ks.forEach((k) => (FILE_OF[k] = f));
+  const CARNET = 'Carnet Pupitre.md';
+  const PART = /^partition-(.+)\.json$/;
+  const partFile = (pid) => `partition-${pid}.json`;
+  /** Réglages propres à l'appareil (entrée, port MIDI, latence, micro) : jamais partagés. */
+  const LOCAL_SETTINGS = ['input', 'midiPort', 'latencyMs', 'micGate', 'micCalibrated', 'simulator'];
+  /** Écrans qu'on peut redessiner sans gêner (pas d'exercice en cours). */
+  const SAFE_REFRESH = new Set(['home', 'rep', 'progress', 'program', 'settings', 'diag', 'midi']);
+  function hashStr(s) {
+    let h = 0x811c9dc5;
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 0x01000193);
+    }
+    return (h >>> 0).toString(36) + ':' + s.length;
+  }
+  function mergeById(a, b, idOf, pick) {
+    const m = new Map();
+    for (const x of a || []) m.set(idOf(x), x);
+    for (const y of b || []) {
+      const k = idOf(y);
+      const x = m.get(k);
+      m.set(k, x ? pick(x, y) : y);
+    }
+    return [...m.values()];
+  }
+  const newer = (x, y) => ((y.u || 0) > (x.u || 0) ? y : x);
+  function mergeNotes(a, b) {
+    return mergeById(a, b, (n) => n.id, newer).sort((x, y) => (x.t || 0) - (y.t || 0));
+  }
+  /** Progrès d'une pièce vu de deux appareils : mesures au meilleur, passages réunis, notes fusionnées. */
+  function mergePiece(a, b) {
+    if (!a) return b;
+    if (!b) return a;
+    const R = Math.max(a.reset || 0, b.reset || 0);
+    const stamp = (p) => Math.max(p.u || 0, p.lastAt || 0);
+    const live = (p) => (R && stamp(p) < R ? { notes: p.notes } : p);
+    const A = live(a);
+    const B = live(b);
+    const base = { ...blankProg(), ...(stamp(b) > stamp(a) ? B : A) };
+    const bars = {};
+    for (const src of [A.bars || {}, B.bars || {}]) {
+      for (const [bi, v] of Object.entries(src)) {
+        const o = { ...(bars[bi] || {}) };
+        for (const [k, n] of Object.entries(v || {})) o[k] = typeof n === 'number' ? Math.max(o[k] || 0, n) : n;
+        bars[bi] = o;
+      }
+    }
+    base.bars = bars;
+    base.runs = mergeById(A.runs, B.runs, (r) => `${r.at}|${r.mode}`, (x) => x)
+      .filter((r) => !R || (r.at || 0) >= R)
+      .sort((x, y) => (x.at || 0) - (y.at || 0))
+      .slice(-60);
+    base.totalMs = Math.max(A.totalMs || 0, B.totalMs || 0);
+    base.lastAt = Math.max(A.lastAt || 0, B.lastAt || 0);
+    base.u = Math.max(a.u || 0, b.u || 0);
+    if (R) base.reset = R;
+    const notes = mergeNotes(a.notes, b.notes);
+    if (notes.length) base.notes = notes;
+    else delete base.notes;
+    return base;
+  }
+
+  const Sync = (() => {
+    const blank = () => ({ conf: null, shas: {}, hashes: {}, dirty: {}, gone: {}, last: 0 });
+    let st = blank();
+    try {
+      st = { ...st, ...JSON.parse(localStorage.getItem(SYNC_LS) || '{}') };
+    } catch (e) {
+      /* stockage illisible : on repart de zéro */
+    }
+    const run = { status: st.conf ? 'idle' : 'off', message: '', warn: '', busy: false, again: false, timer: 0, waiting: false, remoteChanged: false };
+    function save() {
+      try {
+        localStorage.setItem(SYNC_LS, JSON.stringify(st));
+      } catch (e) {
+        /* stockage plein : la synchro continue en mémoire */
+      }
+    }
+    const gh = () => new Depot.Github(st.conf);
+    const pending = () => Object.keys(st.dirty).length + (S.repertoire.custom || []).filter((c) => !st.shas[partFile(c.id)]).length + Object.keys(st.gone).length;
+
+    /* --- contenu des fichiers --- */
+    function body(f) {
+      if (f === 'reglages.json') {
+        const settings = {};
+        for (const [k, v] of Object.entries(S.settings)) if (!LOCAL_SETTINGS.includes(k)) settings[k] = v;
+        return { app: 'pupitre', fichier: 'reglages', settings, program: S.program, meta: { createdAt: S.meta.createdAt, onboarded: !!S.meta.onboarded } };
+      }
+      if (f === 'seances.json') return { app: 'pupitre', fichier: 'seances', sessions: S.sessions, diagnostics: S.diagnostics, done: S.done };
+      if (f === 'statistiques.json') return { app: 'pupitre', fichier: 'statistiques', stats: S.stats };
+      const mine = new Set((S.repertoire.custom || []).map((c) => c.id));
+      const pieces = {};
+      for (const [pid, pr] of Object.entries(S.repertoire.pieces || {})) if (!String(pid).startsWith('imp-') || mine.has(pid)) pieces[pid] = pr;
+      return { app: 'pupitre', fichier: 'repertoire', pieces };
+    }
+
+    /** Intègre un fichier lu dans le coffre. Renvoie vrai si l'état local a changé. */
+    function integrate(nom, texte) {
+      let o;
+      try {
+        o = JSON.parse(texte);
+      } catch (e) {
+        run.warn = `${nom} n’est pas un JSON valide : fichier ignoré.`;
+        return false;
+      }
+      if (!o || typeof o !== 'object') return false;
+      const m = PART.exec(nom);
+      if (m) {
+        if (st.gone[nom] || (S.repertoire.custom || []).some((c) => c.id === m[1])) return false;
+        if (o.id !== m[1]) return false;
+        S.repertoire.custom = (S.repertoire.custom || []).concat(o);
+        return true;
+      }
+      const before = hashStr(JSON.stringify(body(nom)));
+      const tRemote = o.t || 0;
+      delete o.t;
+      const remoteHash = hashStr(JSON.stringify(o));
+      if (nom === 'reglages.json') {
+        const tLocal = st.dirty[nom] || 0;
+        if (tLocal <= 1 || tRemote > tLocal) {
+          const keep = {};
+          LOCAL_SETTINGS.forEach((k) => (keep[k] = S.settings[k]));
+          if (o.settings) S.settings = mergeLoaded('settings', { ...o.settings, ...keep });
+          if (o.program) S.program = mergeLoaded('program', o.program);
+          if (o.meta) S.meta = { ...S.meta, createdAt: Math.min(S.meta.createdAt || Date.now(), o.meta.createdAt || Date.now()), onboarded: !!(S.meta.onboarded || o.meta.onboarded) };
+          delete st.dirty[nom];
+        }
+      } else if (nom === 'seances.json') {
+        S.sessions = mergeById(S.sessions, o.sessions, (s) => s.id, (x, y) => ((y.endedAt || 0) > (x.endedAt || 0) ? y : x)).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.endedAt || 0) - (b.endedAt || 0)));
+        S.diagnostics = mergeById(S.diagnostics, o.diagnostics, (d) => `${d.diagWeek}|${d.date}`, (x) => x);
+        S.done = [...new Set([...(S.done || []), ...(Array.isArray(o.done) ? o.done : [])])];
+      } else if (nom === 'statistiques.json') {
+        const out = { ...S.stats };
+        for (const [k, v] of Object.entries(o.stats || {})) {
+          const x = out[k];
+          if (!x || (v.last || 0) > (x.last || 0) || ((v.last || 0) === (x.last || 0) && (v.n || 0) > (x.n || 0))) out[k] = v;
+        }
+        S.stats = out;
+      } else if (nom === 'repertoire.json') {
+        const out = { ...S.repertoire.pieces };
+        for (const [pid, pr] of Object.entries(o.pieces || {})) out[pid] = mergePiece(out[pid], pr);
+        S.repertoire.pieces = out;
+      } else return false;
+      const after = hashStr(JSON.stringify(body(nom)));
+      st.hashes[nom] = remoteHash;
+      if (after === remoteHash) delete st.dirty[nom];
+      else st.dirty[nom] = st.dirty[nom] || Date.now();
+      return after !== before;
+    }
+
+    function afterRemoteChange() {
+      ['settings', 'program', 'meta', 'sessions', 'diagnostics', 'done', 'stats', 'repertoire'].forEach((k) => persist(k, 0, true));
+      applyTheme();
+      run.remoteChanged = true;
+    }
+    function removePartition(pid) {
+      S.repertoire.custom = (S.repertoire.custom || []).filter((c) => c.id !== pid);
+      delete S.repertoire.pieces[pid];
+      if (S.repertoire.last === pid) S.repertoire.last = null;
+      decoded.delete(pid);
+    }
+
+    /* --- envoi --- */
+    async function pushData(d, f) {
+      for (let essai = 0; essai < 4; essai++) {
+        if (!st.dirty[f]) return;
+        const b = body(f);
+        const h = hashStr(JSON.stringify(b));
+        if (h === st.hashes[f] && st.shas[f]) {
+          delete st.dirty[f];
+          save();
+          return;
+        }
+        const t0 = st.dirty[f];
+        try {
+          const r = await d.ecrire(f, JSON.stringify({ ...b, t: t0 }, null, 1) + '\n', st.shas[f], `🎹 Pupitre · ${SMSG[f]}`);
+          st.shas[f] = r.sha;
+          st.hashes[f] = h;
+          if (st.dirty[f] === t0) delete st.dirty[f];
+          save();
+          return;
+        } catch (e) {
+          if (e.code !== 'conflit') throw e;
+          // Un autre appareil a écrit entre-temps : on relit, on fusionne, on réessaie.
+          let dist = null;
+          try {
+            dist = await d.lireFichier(f);
+          } catch (e2) {
+            if (e2.code !== 'introuvable') throw e2;
+          }
+          if (dist) {
+            if (integrate(f, dist.texte)) afterRemoteChange();
+            st.shas[f] = dist.sha;
+          } else {
+            delete st.shas[f];
+            delete st.hashes[f];
+          }
+        }
+      }
+      throw new Depot.ErreurDepot('conflit', `Impossible d’enregistrer ${f} : le fichier change sans arrêt. Nouvel essai à la prochaine synchronisation.`);
+    }
+    async function pushNew(d, nom, texte, message) {
+      try {
+        const r = await d.ecrire(nom, texte, st.shas[nom], message);
+        st.shas[nom] = r.sha;
+      } catch (e) {
+        if (e.code !== 'conflit') throw e;
+        const dist = await d.lireFichier(nom);
+        const r = await d.ecrire(nom, texte, dist.sha, message);
+        st.shas[nom] = r.sha;
+      }
+      save();
+    }
+
+    /* --- carnet lisible dans Obsidian --- */
+    function carnetMD() {
+      const byId = new Map(library().map((x) => [x.id, x]));
+      const pieces = Object.entries(S.repertoire.pieces || {})
+        .map(([pid, pr]) => ({ it: byId.get(pid), pr, notes: (pr.notes || []).filter((n) => !n.del && n.text) }))
+        .filter((x) => x.it && x.notes.length)
+        .sort((a, b) => Math.max(...b.notes.map((n) => n.u || n.t || 0)) - Math.max(...a.notes.map((n) => n.u || n.t || 0)));
+      const seances = S.sessions.filter((s) => s.note).slice().reverse().slice(0, 120);
+      if (!pieces.length && !seances.length) return null;
+      const day = (ms) => frDate(C.isoDate(new Date(ms)), { day: 'numeric', month: 'long', year: 'numeric' });
+      const txt = (s) => String(s).trim().replace(/\r/g, '').split('\n').join('\n  ');
+      const L = ['---', 'type: carnet-piano', 'source: Pupitre', '---', '# 🎹 Carnet de Pupitre', '', '> Généré par l’app Pupitre à chaque synchronisation. Écris et modifie tes notes **dans l’app** : ce qui est changé ici serait écrasé.', '> Retour au [[00_HUB_PIANO]]', ''];
+      if (pieces.length) {
+        L.push('## Notes par pièce', '');
+        for (const { it, pr, notes } of pieces) {
+          const off = barOffset(it);
+          const status = pr.status === 'done' ? 'acquise' : pr.runs && pr.runs.length ? 'en cours' : 'nouvelle';
+          L.push(`### ${it.title}${it.composer ? ` — ${it.composer}` : ''}`, `*${[it.work, it.src === 'mine' ? 'partition importée' : '', status].filter(Boolean).join(' · ')}*`, '');
+          for (const n of notes.slice().reverse()) L.push(`- **${day(n.t)}**${n.from != null ? ` · mes. ${n.from + off}${n.to != null && n.to !== n.from ? `–${n.to + off}` : ''}` : ''} — ${txt(n.text)}`);
+          L.push('');
+        }
+      }
+      if (seances.length) {
+        L.push('## Notes de séance', '');
+        for (const s of seances) L.push(`- **${frDate(s.date, { day: 'numeric', month: 'long', year: 'numeric' })}** · semaine ${s.week}${s.feeling ? ` · ressenti ${s.feeling}/5` : ''} — ${txt(s.note)}`);
+        L.push('');
+      }
+      return L.join('\n');
+    }
+    async function pushCarnet(d) {
+      const md = carnetMD();
+      if (md == null) return;
+      const h = hashStr(md);
+      if (h === st.hashes[CARNET] && st.shas[CARNET]) return;
+      await pushNew(d, CARNET, md, '🎹 Pupitre · carnet');
+      st.hashes[CARNET] = h;
+      save();
+    }
+
+    /* --- cycle complet : lire, fusionner, envoyer --- */
+    async function now() {
+      if (!st.conf) return false;
+      if (run.busy) {
+        run.again = true;
+        return false;
+      }
+      run.busy = true;
+      run.again = false;
+      run.waiting = false;
+      run.warn = '';
+      clearTimeout(run.timer);
+      paint();
+      let ok = false;
+      try {
+        const d = gh();
+        const liste = await d.lister();
+        const remote = new Map(liste.map((f) => [f.nom, f.sha]));
+        let changed = false;
+        for (const [nom, sha] of remote) {
+          if (st.shas[nom] === sha) continue;
+          if (SFILES[nom] || (PART.test(nom) && !st.gone[nom])) {
+            if (integrate(nom, await d.lireBlob(sha))) changed = true;
+          } else if (nom === CARNET) st.hashes[CARNET] = hashStr(await d.lireBlob(sha)); // écrit par un autre appareil : inutile de le réécrire s'il est identique
+          if (SFILES[nom] || PART.test(nom) || nom === CARNET) st.shas[nom] = sha;
+        }
+        // Fichiers disparus du coffre : partition supprimée ailleurs, ou fichier à recréer.
+        for (const nom of Object.keys(st.shas)) {
+          if (remote.has(nom)) continue;
+          delete st.shas[nom];
+          delete st.hashes[nom];
+          const m = PART.exec(nom);
+          if (m && !st.gone[nom]) {
+            removePartition(m[1]);
+            changed = true;
+          } else if (SFILES[nom]) st.dirty[nom] = st.dirty[nom] || Date.now();
+          delete st.gone[nom];
+        }
+        if (changed) afterRemoteChange();
+        save();
+        for (const f of Object.keys(SFILES)) await pushData(d, f);
+        for (const c of (S.repertoire.custom || []).slice()) {
+          const nom = partFile(c.id);
+          if (!st.shas[nom]) await pushNew(d, nom, JSON.stringify(c) + '\n', `🎹 Pupitre · partition « ${c.t || c.id} »`);
+        }
+        for (const nom of Object.keys(st.gone)) {
+          if (st.shas[nom]) {
+            try {
+              await d.supprimer(nom, st.shas[nom], '🎹 Pupitre · partition supprimée');
+            } catch (e) {
+              if (e.code !== 'introuvable' && e.code !== 'conflit') throw e;
+            }
+          }
+          delete st.shas[nom];
+          delete st.gone[nom];
+          save();
+        }
+        await pushCarnet(d);
+        st.last = Date.now();
+        run.status = 'idle';
+        run.message = run.warn;
+        ok = true;
+      } catch (e) {
+        const known = e instanceof Depot.ErreurDepot;
+        run.status = known && (e.code === 'reseau' || e.code === 'limite' || e.code === 'serveur') ? 'offline' : 'error';
+        run.message = known ? e.message : `Erreur inattendue : ${(e && e.message) || e}`;
+        if (!known) console.error(e);
+      } finally {
+        run.busy = false;
+        save();
+        if (run.remoteChanged) {
+          run.remoteChanged = false;
+          refreshView();
+        }
+        paint();
+        if (run.again || (ok && pending())) schedule(2000);
+        else if (run.status === 'offline') schedule(90000);
+      }
+      return ok;
+    }
+    function refreshView() {
+      const ae = document.activeElement;
+      const typing = ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName);
+      if (SAFE_REFRESH.has(view) && !$('#modal-root').children.length && !typing) go(view, params);
+    }
+    function schedule(ms = 20000) {
+      if (!st.conf) return;
+      clearTimeout(run.timer);
+      run.waiting = true;
+      if (FOCUS_VIEWS.has(view) && ms > 0) return paint(); // pas pendant un exercice : au retour à un autre écran
+      run.timer = setTimeout(now, ms);
+      paint();
+    }
+
+    /* --- état visible --- */
+    function label() {
+      if (!st.conf) return { dot: '', text: 'Local', title: 'Données dans ce navigateur seulement' };
+      if (run.busy) return { dot: 'mid', text: 'Synchro…', title: 'Synchronisation avec le coffre en cours' };
+      if (run.status === 'error') return { dot: 'bad', text: 'Coffre', title: run.message };
+      if (run.status === 'offline') return { dot: 'mid', text: 'Hors ligne', title: run.message };
+      if (pending()) return { dot: 'mid', text: 'À envoyer', title: 'Modifications en attente d’envoi vers le coffre' };
+      return { dot: 'on', text: 'Coffre', title: 'Tout est enregistré dans le coffre' };
+    }
+    function statusText() {
+      if (!st.conf) return '';
+      const n = pending();
+      const last = st.last ? `Dernière synchronisation : ${frDate(C.isoDate(new Date(st.last)), { day: 'numeric', month: 'long' })} à ${new Date(st.last).toLocaleTimeString('fr-BE', { hour: '2-digit', minute: '2-digit' })}.` : 'Pas encore synchronisé.';
+      const wait = n ? ` ${n} modification${n > 1 ? 's' : ''} en attente.` : ' Tout est à jour.';
+      if (run.busy) return 'Synchronisation en cours…';
+      if (run.status === 'error') return `⚠️ ${run.message} ${last}`;
+      if (run.status === 'offline') return `Hors ligne : ${run.message} Les modifications restent ici et partiront au retour du réseau.${wait}`;
+      return `${last}${wait}${run.message ? ` ⚠️ ${run.message}` : ''}`;
+    }
+    function paint() {
+      const el = $('#nav-sync');
+      if (el) {
+        const l = label();
+        el.innerHTML = `<span class="dot ${l.dot}"></span><span>${l.text}</span>`;
+        el.title = l.title;
+      }
+      const s = $('#sync-status');
+      if (s) s.textContent = statusText();
+    }
+
+    /* --- connexion --- */
+    async function connect({ depot, dossier, branche, jeton, api }) {
+      const d = new Depot.Github({ depot, dossier, branche, jeton, api });
+      if (!/^[^/\s]+\/[^/\s]+$/.test(d.depot)) throw new Depot.ErreurDepot('saisie', 'Le dépôt s’écrit « propriétaire/nom », par exemple « Benja00-git/second-brain ».');
+      if (!d.jeton) throw new Depot.ErreurDepot('saisie', 'Colle ton jeton d’accès GitHub.');
+      if (!d.dossier) throw new Depot.ErreurDepot('saisie', 'Indique le dossier des données dans le dépôt.');
+      await d.verifier();
+      await d.lister();
+      const c0 = st.conf;
+      const same = c0 && c0.depot === d.depot && c0.dossier === d.dossier && (c0.branche || '') === d.branche && (c0.api || Depot.API) === d.api;
+      const keep = same ? st : blank();
+      st = { ...keep, conf: { depot: d.depot, dossier: d.dossier, branche: d.branche, jeton: d.jeton, api: d.api } };
+      if (!same) {
+        // Premier branchement : tout ce qui est ici part vers le coffre et s'y fusionne.
+        // Les réglages locaux ne gagnent que si le coffre n'en a pas encore (horodatage minimal).
+        for (const f of Object.keys(SFILES)) st.dirty[f] = f === 'reglages.json' ? 1 : Date.now();
+      }
+      run.status = 'idle';
+      run.message = '';
+      save();
+      paint();
+      return now();
+    }
+    function disconnect() {
+      clearTimeout(run.timer);
+      st = blank();
+      run.status = 'off';
+      run.message = '';
+      run.waiting = false;
+      save();
+      paint();
+    }
+    /** Après « Effacer les données » : on garde la connexion et on recharge tout depuis le coffre. */
+    function reload() {
+      if (!st.conf) return;
+      st = { ...blank(), conf: st.conf, last: st.last };
+      save();
+      now();
+    }
+
+    return {
+      get conf() {
+        return st.conf;
+      },
+      get status() {
+        return run.status;
+      },
+      get message() {
+        return run.message;
+      },
+      get last() {
+        return st.last;
+      },
+      get busy() {
+        return run.busy;
+      },
+      pending,
+      touch(key) {
+        if (!st.conf) return;
+        const f = FILE_OF[key];
+        if (!f) return;
+        st.dirty[f] = Date.now();
+        save();
+        schedule();
+      },
+      gonePartition(pid) {
+        if (!st.conf) return;
+        st.gone[partFile(pid)] = true;
+        save();
+        schedule(3000);
+      },
+      onView() {
+        if (st.conf && run.waiting && !FOCUS_VIEWS.has(view)) schedule(4000);
+      },
+      now,
+      schedule,
+      connect,
+      disconnect,
+      reload,
+      paint,
+      statusText,
+      carnetMD,
+      _state: () => st,
+    };
+  })();
+
+  /* ---------- Réglages : carte « Compte » ---------- */
+  function syncCardHTML() {
+    const c = Sync.conf;
+    if (!c) {
+      return `<section class="card sync-card"><h2 class="h2">Compte · coffre second-brain</h2>
+        <p class="muted">Comme Ascension : connecte Pupitre à ton coffre sur GitHub. Séances, progrès, notes et partitions importées y sont enregistrés et se retrouvent sur tous tes appareils. Ce navigateur en garde une copie pour fonctionner hors ligne.</p>
+        <label class="field"><span class="lab">Jeton d’accès GitHub</span><input class="input" type="password" id="sy-jeton" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_…">
+          <span class="sub">Le jeton d’Ascension convient s’il donne accès au dépôt second-brain. Sinon : GitHub → Settings → Developer settings → Fine-grained tokens, accès au seul dépôt second-brain, permission « Contents : Read and write ».</span></label>
+        <details class="sy-adv"><summary>Emplacement des données</summary>
+          <label class="field"><span class="lab">Dépôt</span><input class="input" id="sy-depot" autocapitalize="off" spellcheck="false" value="${esc(SYNC_DEF.depot)}"></label>
+          <label class="field"><span class="lab">Dossier</span><input class="input" id="sy-dossier" autocapitalize="off" spellcheck="false" value="${esc(SYNC_DEF.dossier)}"></label>
+          <label class="field"><span class="lab">Branche (vide : branche principale)</span><input class="input" id="sy-branche" autocapitalize="off" spellcheck="false" value=""></label>
+        </details>
+        <p class="feedback left" id="sy-fb" aria-live="polite"></p>
+        <div class="actions"><button type="button" class="btn primary" data-act="sy-connect">${icon('refresh', 20)}<span>Se connecter</span></button></div></section>`;
+    }
+    return `<section class="card sync-card"><h2 class="h2">Compte · coffre second-brain</h2>
+      <p class="muted">Connecté à <b>${esc(c.depot)}</b>${c.branche ? ` (branche ${esc(c.branche)})` : ''}, dossier <span class="sy-path">${esc(c.dossier)}</span>. Tes notes sont aussi lisibles dans Obsidian : « ${esc(CARNET.replace(/\.md$/, ''))} ».</p>
+      <p id="sync-status" aria-live="polite">${esc(Sync.statusText())}</p>
+      <div class="actions wrap"><button type="button" class="btn primary" data-act="sy-now">${icon('refresh', 20)}<span>Synchroniser maintenant</span></button><button type="button" class="btn ghost" data-act="sy-off">Se déconnecter</button></div></section>`;
+  }
+  async function syncCardAct(act, main) {
+    if (act === 'sy-connect') {
+      const fbEl = $('#sy-fb', main);
+      const btn = $('[data-act="sy-connect"]', main);
+      fbEl.textContent = 'Connexion au coffre…';
+      fbEl.className = 'feedback left';
+      btn.disabled = true;
+      try {
+        const ok = await Sync.connect({ jeton: $('#sy-jeton', main).value, depot: $('#sy-depot', main).value, dossier: $('#sy-dossier', main).value, branche: $('#sy-branche', main).value });
+        toast(ok ? 'Connecté : tes données sont dans le coffre' : 'Connecté, mais la première synchronisation a échoué', 3600);
+        go('settings');
+      } catch (e) {
+        fbEl.textContent = (e && e.message) || String(e);
+        fbEl.className = 'feedback left bad';
+        btn.disabled = false;
+      }
+    } else if (act === 'sy-now') {
+      const ok = await Sync.now();
+      if (ok) toast('Coffre à jour');
+      else if (Sync.status !== 'idle') toast(Sync.message || 'Synchronisation impossible', 4000);
+    } else if (act === 'sy-off') {
+      const n = Sync.pending();
+      const warn = n ? ` <b>${n} modification${n > 1 ? 's ne sont' : ' n’est'} pas encore envoyée${n > 1 ? 's' : ''}</b> : elle${n > 1 ? 's resteront' : ' restera'} seulement ici.` : '';
+      if (await confirmBox('Se déconnecter du coffre ?', `Le jeton est effacé de cet appareil. Tes données restent dans ce navigateur et dans le coffre.${warn}`, 'Se déconnecter', !!n)) {
+        Sync.disconnect();
+        toast('Déconnecté du coffre');
+        go('settings');
+      }
+    }
+  }
+
+  /* =====================================================================
      6. DÉMARRAGE
      ===================================================================== */
   function applyTheme() {
@@ -8466,12 +9267,21 @@ const App = (() => {
     }
     window.addEventListener('pagehide', () => {
       flushAttempts();
-      persistAll();
+      persistAll(true);
+      if (Sync.conf && Sync.pending()) Sync.now();
     });
+    document.addEventListener('visibilitychange', () => {
+      if (!Sync.conf) return;
+      if (document.hidden) {
+        if (Sync.pending() && !FOCUS_VIEWS.has(view)) Sync.now();
+      } else if (Date.now() - (Sync.last || 0) > 60000) Sync.schedule(800);
+    });
+    Sync.paint();
+    if (Sync.conf) Sync.schedule(1200);
   }
-  return { boot, S, go, Kbd, DEBUG, get view() { return view; }, get active() { return active; } };
+  return { boot, S, go, Kbd, DEBUG, Sync, get view() { return view; }, get active() { return active; } };
 })();
-window.Pupitre = { App, Core, Notation, Input, Sound, Store, Repertoire };
+window.Pupitre = { App, Core, Notation, Input, Sound, Store, Repertoire, Depot };
 App.boot();
 
 </script>
