@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Pupitre de lecture</title>
-<!-- Pupitre de lecture 1.8.0 — entraînement à la lecture de notes au piano.
+<!-- Pupitre de lecture 1.9.0 — entraînement à la lecture de notes au piano.
      Un seul fichier : HTML, CSS et JavaScript. Glyphes musicaux : Bravura (SIL OFL 1.1).
      1.1 : Répertoire — pièces du domaine public (éditions Mutopia Project) et import MusicXML,
      apprises pas à pas, au tempo ou à l'écoute.
@@ -27,7 +27,12 @@
      cadences) et sept notions ; chaque notion : une courte leçon (Voir), des questions sur des phrases
      générées (Reconnaître), des consignes au clavier (Jouer). Couche « Accords » (degré et nom de chaque
      accord sous la partition) sur quatre pièces chiffrées : Bach, Burgmüller, Chopin op. 28 nos 7 et 20 ;
-     progrès synchronisés dans le coffre (comprendre.json). -->
+     progrès synchronisés dans le coffre (comprendre.json).
+     1.9 : Comprendre, étapes 4 à 6 — phrases (la phrase, question et réponse), procédés (répéter,
+     varier, contraster ; la marche), formes (modulation, binaire et ternaire, rondo et forme sonate).
+     Quatrième temps « Retrouver » pour les quatorze notions : la notion dans les pièces de la
+     bibliothèque, en touchant des mesures sur la partition. Analyse guidée (« Analyser ») de onze pièces :
+     tonalité, ce qui revient, phrases, cadences, forme, puis une fiche à garder dans le carnet. -->
 <meta name="description" content="Entraînement quotidien à la lecture de notes au piano, avec MIDI, métronome, répertoire de pièces du domaine public et suivi des progrès.">
 <meta name="theme-color" content="#0f1216">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -867,6 +872,30 @@ select.input { padding-right: 10px; }
 .lr-got .pill { min-height: 30px; font-size: 0.9rem; }
 .lr-kbd-hint { display: grid; place-items: center; min-height: 120px; color: var(--ink-2); font-size: 1rem; text-align: center; padding: 16px; }
 .lr-sum { display: flex; flex-direction: column; gap: 10px; padding: 18px 20px; border-radius: 16px; border: 1px solid var(--line); background: var(--surface); }
+.nt .bar-hl.pk { opacity: 1; fill: rgba(44, 92, 154, 0.17); }
+.nt .bar-hl.ok { opacity: 1; fill: rgba(28, 116, 72, 0.2); }
+.nt .bar-hl.acc { opacity: 1; fill: rgba(28, 116, 72, 0.09); }
+.nt .bar-hl.bad { opacity: 1; fill: rgba(176, 40, 31, 0.16); }
+.nt .bar-hl.miss { opacity: 1; fill: rgba(28, 116, 72, 0.06); stroke: var(--ok-ink); stroke-width: 2; stroke-dasharray: 6 4; }
+.lr-paper.pickable .nt { cursor: pointer; }
+.lr-pickhint { margin: -6px 0 0; font-size: 0.92rem; }
+.lr-src { margin: 0; color: var(--text-2); font-size: 0.9rem; font-weight: 600; }
+.lr-pc { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface-2); }
+.lr-pc .lr-t { font-size: 1.08rem; }
+.lr-pc .actions { margin-top: auto; padding-top: 4px; }
+.lr-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 2px; }
+.an-steps { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.an-steps li { display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px 5px 5px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface-2); font-weight: 600; }
+.an-steps b { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-size: 0.85rem; }
+.an-dl { display: grid; grid-template-columns: max-content 1fr; gap: 8px 18px; margin: 0; }
+.an-dl dt { color: var(--text-2); font-weight: 700; font-size: 0.92rem; }
+.an-dl dd { margin: 0; line-height: 1.45; }
+.an-text { margin: 0; line-height: 1.5; max-width: 70ch; }
+.rp-analyse { margin-left: auto; }
+@media (max-width: 560px) {
+  .an-dl { grid-template-columns: 1fr; gap: 2px; }
+  .an-dl dd { margin-bottom: 8px; }
+}
 .nt .f1 { --fc: var(--form-ink-1); }
 .nt .f2 { --fc: var(--form-ink-2); }
 .nt .f3 { --fc: var(--form-ink-3); }
@@ -1199,6 +1228,149 @@ const ANALYSES = {
       [12, 0, 'VI'], [12, 1, 'bII'], [12, 2, 'V7'], [12, 3, 'i'],
       [13, 0, 'i'],
     ],
+  },
+};
+
+/**
+ * Structure des pièces analysables (analyse guidée, « Analyser ») : rédigée à la main, contrôlée par les
+ * tests contre les notes (cadences, notes étrangères des modulations, retours de passages).
+ * key : [armure, mode] ; form : binaire | ternaire | rondo | sonate | libre ; sections : [début, fin, nom] ;
+ * phrases : [début, fin, cadence (parfaite | demi | rompue | plagale | null), tonalité locale ?, autres fins admises ?] ;
+ * sub : fins de sous-phrases, acceptées sans être exigées ; mods : [mesure, tonalité, note qui l'annonce ou null] ;
+ * rep : [début, fin, retours…] le passage qui revient (mélodie) ; focus : mesures des étapes 3 et 4.
+ */
+const STRUCTURES = {
+  'mozart-k2': {
+    key: [-1, 'maj'],
+    form: 'binaire',
+    sections: [[1, 8, 'A'], [9, 16, 'B'], [17, 24, 'A′']],
+    phrases: [[1, 4, 'parfaite'], [5, 8, 'demi'], [9, 12, 'parfaite', [-2, 'min']], [13, 16, 'parfaite'], [17, 20, 'rompue'], [21, 24, 'parfaite']],
+    sub: [],
+    mods: [[9, [-2, 'min'], 'fa♯'], [13, [-1, 'maj'], 'mi♮']],
+    rep: [1, 3, 17, 21],
+    seqs: [[9, 12, 13, 16]],
+    focus: [1, 24],
+    text: 'Forme binaire arrondie. A (mesures 1 à 8, reprise) : une phrase qui se pose, une qui s’arrête sur V. B (9 à 16) : une marche, un ton plus bas à la mesure 13, par sol mineur. Puis le début revient (A′, mesure 17), relancé par une cadence rompue (mesure 20) avant la vraie fin.',
+  },
+  'petzold-anh114': {
+    key: [1, 'maj'],
+    form: 'binaire',
+    sections: [[1, 16, 'A'], [17, 32, 'B']],
+    phrases: [[1, 8, 'demi'], [9, 16, 'parfaite'], [17, 24, 'parfaite', [2, 'maj']], [25, 32, 'parfaite']],
+    sub: [4, 12, 20, 28],
+    mods: [[20, [2, 'maj'], 'do♯'], [24, [1, 'maj'], 'do♮']],
+    rep: [1, 6, 9],
+    seqs: [],
+    focus: [1, 32],
+    text: 'Forme binaire, deux parties reprises. A : une question (mesures 1 à 8, arrêt sur ré, V) et sa réponse, qui reprend la même mélodie et se pose sur sol. B part en ré majeur (le do♯, mesure 20), puis revient en sol pour conclure.',
+  },
+  'petzold-anh115': {
+    key: [-2, 'min'],
+    form: 'binaire',
+    sections: [[1, 16, 'A'], [17, 32, 'B']],
+    phrases: [[1, 8, 'demi'], [9, 16, 'parfaite', [-2, 'maj']], [17, 20, 'parfaite', [-1, 'maj']], [21, 24, 'parfaite', [-2, 'maj']], [25, 28, 'demi'], [29, 32, 'parfaite']],
+    sub: [4, 12],
+    mods: [[14, [-2, 'maj'], null], [17, [-1, 'maj'], 'mi♮'], [22, [-2, 'maj'], 'mi♭'], [27, [-2, 'min'], 'fa♯']],
+    rep: [1, 3, 9],
+    seqs: [],
+    focus: [1, 16],
+    text: 'Forme binaire. A : une question (mesures 1 à 8, arrêt sur ré) puis une réponse qui part en si♭ majeur, le relatif (cadence mesure 16). B passe par fa majeur, revient en si♭, puis en sol mineur : le fa♯ revient (mesure 27) pour conclure.',
+  },
+  anh116: {
+    key: [1, 'maj'],
+    form: 'binaire',
+    sections: [[1, 16, 'A'], [17, 32, 'B'], [33, 40, 'A′']],
+    phrases: [[1, 8, 'demi'], [9, 16, 'parfaite'], [17, 24, 'parfaite', [1, 'min']], [25, 32, 'demi'], [33, 40, 'parfaite']],
+    sub: [4, 12, 20, 28, 36],
+    mods: [[17, [1, 'min'], 'ré♯'], [25, [1, 'maj'], 'ré♮']],
+    rep: [1, 4, 9, 33],
+    seqs: [],
+    focus: [1, 40],
+    text: 'Forme binaire arrondie. A (mesures 1 à 16) : question et réponse, qui reprend le début. B passe en mi mineur, la relative (le ré♯, mesure 17), s’arrête sur ré (V), puis le début revient (A′, mesure 33).',
+  },
+  'schumann-68-1': {
+    key: [0, 'maj'],
+    form: 'ternaire',
+    sections: [[1, 4, 'A'], [5, 8, 'B'], [9, 12, 'A′'], [13, 16, 'B'], [17, 20, 'A′']],
+    phrases: [[1, 4, 'demi'], [5, 8, 'demi'], [9, 12, 'parfaite'], [13, 16, 'demi'], [17, 20, 'parfaite']],
+    sub: [],
+    mods: [],
+    rep: [1, 2, 9, 17],
+    seqs: [],
+    focus: [1, 12],
+    text: 'Une petite forme ternaire : A (mesures 1 à 4, reprise), B (5 à 8), puis A′ (9 à 12), qui reprend le début et se pose. B et A′ sont ensuite rejoués (13 à 20).',
+  },
+  'burgmuller-1': {
+    key: [0, 'maj'],
+    form: 'binaire',
+    sections: [[1, 8, 'A'], [9, 16, 'B'], [17, 23, 'Coda']],
+    phrases: [[1, 8, 'demi'], [9, 10, null], [11, 12, null], [13, 16, 'parfaite'], [17, 23, 'plagale']],
+    sub: [],
+    mods: [],
+    rep: [9, 10, 11],
+    seqs: [],
+    focus: [1, 16],
+    text: 'Deux parties reprises (forme binaire) et une coda. A (mesures 1 à 8) s’arrête sur V. B (9 à 16) répète une idée de deux mesures, puis conclut. La coda (17 à 23) tient la basse sur do et se balance entre iv et I.',
+  },
+  'chopin-28-7': {
+    key: [3, 'maj'],
+    form: 'libre',
+    sections: [[1, 8, 'a'], [9, 16, 'a′']],
+    phrases: [[1, 2, 'demi'], [3, 4, 'parfaite'], [5, 6, 'demi'], [7, 8, 'parfaite'], [9, 10, 'demi'], [11, 12, null], [13, 14, 'demi'], [15, 16, 'parfaite']],
+    sub: [],
+    mods: [],
+    rep: [1, 2, 9],
+    seqs: [],
+    focus: [1, 16],
+    text: 'Seize mesures, huit phrases de deux mesures sur le même rythme de mazurka, qui vont par paires : une question sur V7, une réponse sur I. Deux moitiés qui commencent pareil (1–2 = 9–10) ; la seconde monte jusqu’au do♯ aigu (mesure 12) avant de conclure.',
+  },
+  'chopin-28-20': {
+    key: [-3, 'min'],
+    form: 'libre',
+    sections: [[1, 4, 'A'], [5, 8, 'B'], [9, 12, 'B′'], [13, 13, 'Fin']],
+    phrases: [[1, 4, 'demi'], [5, 8, 'parfaite'], [9, 12, 'parfaite']],
+    sub: [13],
+    mods: [],
+    rep: [5, 8, 9],
+    seqs: [],
+    focus: [1, 12],
+    text: 'Treize mesures d’accords : une phrase solennelle (1 à 4, arrêt sur V), une seconde (5 à 8) qui se pose sur do, répétée pianissimo comme un écho (9 à 12), et l’accord final.',
+  },
+  'bach-846': {
+    key: [0, 'maj'],
+    form: 'libre',
+    sections: [[1, 4, 'Do majeur'], [5, 11, 'Vers sol'], [12, 19, 'Retour en do'], [20, 31, 'Pédale de dominante'], [32, 35, 'Pédale de tonique']],
+    phrases: [[1, 4, null], [5, 11, 'parfaite', [1, 'maj']], [12, 19, 'parfaite'], [20, 24, 'demi'], [25, 35, 'parfaite']],
+    sub: [],
+    mods: [[6, [1, 'maj'], 'fa♯'], [13, [0, 'maj'], 'fa♮']],
+    rep: [7, 11, 15],
+    seqs: [],
+    focus: [1, 19],
+    text: 'Un seul geste, un accord arpégé par mesure, mais une vraie construction : cadence en do (mesure 4), voyage vers sol (cadence mesure 11), retour en do (19) — les mesures 15 à 19 reprennent 7 à 11 une quinte plus bas —, longue pédale de dominante, puis pédale de tonique jusqu’à la fin.',
+  },
+  'clementi-36-1-1': {
+    key: [0, 'maj'],
+    form: 'sonate',
+    sections: [[1, 15, 'Exposition'], [16, 23, 'Développement'], [24, 38, 'Réexposition']],
+    phrases: [[1, 4, 'demi'], [5, 8, 'parfaite', [1, 'maj']], [9, 15, 'parfaite', [1, 'maj']], [16, 23, 'demi'], [24, 27, 'demi'], [28, 31, 'parfaite'], [32, 38, 'parfaite']],
+    sub: [12, 19, 35],
+    mods: [[6, [1, 'maj'], 'fa♯'], [17, [-3, 'min'], 'mi♭'], [24, [0, 'maj'], 'mi♮']],
+    rep: [1, 4, 24],
+    seqs: [],
+    focus: [1, 15],
+    text: 'Forme sonate en miniature. Exposition (mesures 1 à 15) : thème 1 en do, transition, thème 2 en sol (mesure 9). Développement (16 à 23) : do mineur, puis la dominante. Réexposition (24 à 38) : le thème 1 une octave plus bas, puis le thème 2 en do (mesure 32).',
+  },
+  'beethoven-elise': {
+    key: [0, 'min'],
+    form: 'rondo',
+    sections: [[1, 25, 'A'], [26, 40, 'B'], [41, 62, 'A'], [63, 84, 'C'], [85, 106, 'A']],
+    phrases: [[1, 8, 'parfaite', null, [9]], [11, 16, 'demi', null, [14, 15]], [17, 24, 'parfaite', null, [25]]],
+    sub: [3, 4, 19, 20],
+    mods: [[25, [-1, 'maj'], 'si♭'], [41, [0, 'min'], null], [74, [-1, 'min'], 'si♭'], [85, [0, 'min'], null]],
+    rep: [1, 7, 17, 41, 55, 85, 99],
+    seqs: [],
+    focus: [1, 25],
+    text: 'Un rondo, A B A C A. Le refrain A, en la mineur, a lui-même trois volets (a b a). Le couplet B (mesures 26 à 40) éclaire en fa majeur ; le couplet C (63 à 84), sombre, gronde sur une basse de la obstinée. Le refrain revient mesures 41 et 85.',
   },
 };
 
@@ -2342,12 +2514,24 @@ const Theory = (() => {
     const classic = f > 0 ? keyOn({ step: SHARPS[f - 1], alt: 1 }, 'maj') : f < 0 ? keyOn({ step: FLATS[-f - 1], alt: -1 }, 'maj') : null;
     if (classic && real(classic)) wrong.unshift(classic);
     const wrongNames = wrong.map((x) => x.name);
-    let why;
-    if (!f) why = 'Aucune altération : do majeur.';
-    else if (f > 0) why = `Dernier dièse : ${nm({ step: SHARPS[f - 1], alt: 1 })}. La tonique est un demi-ton au-dessus : ${k.name}.`;
-    else if (f === -1) why = 'Un seul bémol, si♭ : fa majeur, à connaître par cœur.';
-    else why = `Avant-dernier bémol : ${nm({ step: FLATS[-f - 2], alt: -1 })}. C’est la tonique : ${k.name}.`;
-    return { prompt: 'Quelle tonalité majeure annonce cette armure ?', view: { type: 'sig', fifths: f }, choices: choicesOf(rng, k.name, wrongNames), answer: k.name, explain: why, sig: `a${f}` };
+    return { prompt: 'Quelle tonalité majeure annonce cette armure ?', view: { type: 'sig', fifths: f }, choices: choicesOf(rng, k.name, wrongNames), answer: k.name, explain: armureWhy(f), sig: `a${f}` };
+  }
+  /** La règle de lecture de l'armure, appliquée à f. */
+  function armureWhy(f) {
+    const k = key(f);
+    if (!f) return 'Aucune altération : do majeur.';
+    if (f > 0) return `Dernier dièse : ${nm({ step: SHARPS[f - 1], alt: 1 })}. La tonique est un demi-ton au-dessus : ${k.name}.`;
+    if (f === -1) return 'Un seul bémol, si♭ : fa majeur, à connaître par cœur.';
+    return `Avant-dernier bémol : ${nm({ step: FLATS[-f - 2], alt: -1 })}. C’est la tonique : ${k.name}.`;
+  }
+  /** Choix d'une question d'armure : la bonne tonalité et ses voisines, dont l'erreur classique. */
+  function armureChoices(rng, f) {
+    const k = key(f);
+    const real = (x) => Math.abs(x.fifths) <= 7;
+    const wrong = [f + 1, f - 1, f + 2, f - 2].map((x) => key(x)).filter(real);
+    const classic = f > 0 ? keyOn({ step: SHARPS[f - 1], alt: 1 }, 'maj') : f < 0 ? keyOn({ step: FLATS[-f - 1], alt: -1 }, 'maj') : null;
+    if (classic && real(classic)) wrong.unshift(classic);
+    return choicesOf(rng, k.name, wrong.map((x) => x.name));
   }
   function tArmure(rng, level, i) {
     const f = pick(rng, SIGS[level].filter((x) => x));
@@ -2485,10 +2669,657 @@ const Theory = (() => {
     };
   }
 
+  /* ---------- Mélodies : phrases, périodes, marches, modulations, petites formes ---------- */
+  // Gabarits en degrés (0 = tonique, 7 = tonique à l'octave, -1 = sensible au-dessous), donc valables
+  // dans toutes les tonalités. Une mesure : [mélodie, harmonie]. Mélodie : « durée:degré » séparés par
+  // des espaces (durée en noires, « r » = silence). Harmonie : un chiffrage pour toute la mesure, ou
+  // « durée:chiffrage » par segment. a : idée de deux mesures ; q : fin de la question (arrêt sur V) ;
+  // r : fin de la réponse (V puis I, la mélodie sur la tonique) ; c : deux mesures contrastantes.
+  // Sur chaque temps fort, la mélodie est une note de l'accord (contrôlé par les tests).
+  const TUNES = [
+    { m: '4/4', a: [['1:2 1:4 1:2 1:0', 'I'], ['1:1 1:3 1:-1 1:-3', 'V7']], q: [['1:0 1:2 1:3 1:5', '2:I 2:IV'], ['2:4 2:r', 'V']], r: [['1:2 1:0 1:1 1:-1', '2:I 2:V7'], ['4:0', 'I']], c: [['1:5 1:7 1:5 1:2', 'vi'], ['1:4 1:6 1:4 1:1', 'V7']] },
+    { m: '4/4', a: [['1.5:4 .5:2 1:0 1:2', 'I'], ['1.5:3 .5:5 1:7 1:5', 'IV']], q: [['1:4 1:2 1:4 .5:3 .5:2', 'I'], ['2:1 2:r', 'V']], r: [['1:3 1:1 1:-1 1:1', '2:ii 2:V7'], ['4:0', 'I']], c: [['1.5:7 .5:5 1:2 1:5', 'vi'], ['1.5:5 .5:3 1:0 1:3', 'IV']] },
+    { m: '4/4', a: [['2:2 2:4', 'I'], ['2:5 1:3 1:5', 'IV']], q: [['1:4 1:2 1:0 1:2', 'I'], ['4:1', 'V']], r: [['2:3 2:1', '2:ii 2:V'], ['4:0', 'I']], c: [['2:7 2:5', 'vi'], ['2:3 2:5', 'IV']] },
+    { m: '4/4', a: [['.5:0 .5:2 .5:4 .5:2 1:7 1:4', 'I'], ['.5:6 .5:8 .5:10 .5:8 1:6 1:4', 'V7']], q: [['1:7 1:4 1:5 1:3', '2:I 2:IV'], ['2:4 2:r', 'V']], r: [['1:7 1:4 1:6 1:8', '2:I 2:V7'], ['4:7', 'I']], c: [['.5:5 .5:7 .5:9 .5:7 1:5 1:2', 'vi'], ['.5:4 .5:6 .5:8 .5:6 1:4 1:1', 'V7']] },
+    { m: '3/4', a: [['1:7 .5:4 .5:5 .5:6 .5:7', 'I'], ['1:8 1:4 1:4', 'V']], q: [['1:9 1:7 1:5', '2:I 1:IV'], ['3:4', 'V']], r: [['1:8 1:6 .5:4 .5:6', 'V7'], ['3:7', 'I']], c: [['1:5 .5:7 .5:5 1:2', 'vi'], ['1:3 .5:5 .5:3 1:1', 'ii']] },
+    { m: '3/4', a: [['2:2 1:4', 'I'], ['2:5 1:3', 'IV']], q: [['2:4 1:2', 'I'], ['3:1', 'V']], r: [['2:3 1:1', 'V7'], ['3:0', 'I']], c: [['2:5 1:2', 'vi'], ['2:3 1:5', 'ii']] },
+    { m: '3/4', a: [['.5:4 .5:3 1:2 1:0', 'I'], ['.5:1 .5:2 1:3 1:-1', 'V7']], q: [['1:0 1:2 1:4', 'I'], ['2:4 1:r', 'V']], r: [['1:2 1:0 1:1', '2:I 1:V7'], ['2:0 1:r', 'I']], c: [['.5:7 .5:6 1:5 1:2', 'vi'], ['.5:3 .5:4 1:5 1:3', 'IV']] },
+    { m: '3/4', a: [['1.5:4 .5:5 1:4', 'I'], ['1.5:3 .5:4 1:3', 'V7']], q: [['1:2 1:4 1:7', 'I'], ['3:6', 'V']], r: [['1:7 1:4 1:6', '2:I 1:V7'], ['3:7', 'I']], c: [['1.5:5 .5:6 1:5', 'vi'], ['1.5:3 .5:5 1:3', 'IV']] },
+  ];
+  // Motifs d'une mesure sur l'accord de I, pour les marches (décalés avec leur accord).
+  const CELLS = {
+    '4/4': ['.5:0 .5:1 .5:2 .5:0 1:4 1:2', '1:4 .5:2 .5:3 1:4 1:0', '1:2 .5:4 .5:3 1:2 1:0', '.5:4 .5:3 .5:2 .5:1 1:0 1:4', '1:0 1:2 1:4 1:2'],
+    '3/4': ['1:0 1:2 1:4', '.5:4 .5:3 1:2 1:0', '1:2 .5:4 .5:2 1:0', '.5:0 .5:1 .5:2 .5:3 1:4', '1:4 1:2 1:0'],
+  };
+  const parseMel = (s) => s.split(' ').map((tk) => {
+    const [d, x] = tk.split(':');
+    return [+d, x === 'r' ? null : +x];
+  });
+  const parseHarm = (s, q) => (s.includes(':') ? s.split(' ').map((tk) => {
+    const [d, x] = tk.split(':');
+    return [+d, x];
+  }) : [[q, s]]);
+  const tb = (pair, q) => ({ mel: parseMel(pair[0]), harm: parseHarm(pair[1], q) });
+  const cloneBar = (b) => ({ mel: b.mel.map((x) => x.slice()), harm: b.harm.map((x) => x.slice()), ...(b.key ? { key: b.key } : {}) });
+  const rhythmOf = (bars) => bars.map((b) => b.mel.map(([d, x]) => d + (x == null ? 'r' : '')).join(',')).join('|');
+  const DIA = { maj: ['I', 'ii', 'iii', 'IV', 'V', 'vi', 'vii°'], min: ['i', 'ii°', 'III', 'iv', 'V', 'VI', 'vii°'] };
+  /** Chiffrage décalé de s degrés (accord parfait de la gamme sur la nouvelle fondamentale). */
+  function shiftSym(sym, s) {
+    if (!s) return sym;
+    const m = CHORD_RE.exec(sym);
+    if (!m) return sym;
+    return DIA.maj[mod(NUM.indexOf(m[2].toUpperCase()) + s, 7)];
+  }
+  /** Le même chiffrage lu en mineur (I → i, IV → iv, vi → VI…), V et V7 restant majeurs. */
+  function minorSym(sym) {
+    const m = CHORD_RE.exec(sym);
+    if (!m || m[1] || m[6]) return sym;
+    const d = NUM.indexOf(m[2].toUpperCase());
+    const base = DIA.min[d];
+    return d === 4 ? sym : base + (m[4] || '');
+  }
+  const shiftBar = (b, s) => ({ mel: b.mel.map(([d, x]) => [d, x == null ? null : x + s]), harm: b.harm.map(([d, sym]) => [d, shiftSym(sym, s)]) });
+  /**
+   * Variation d'une mesure : même harmonie, même première note ; des noires deviennent deux croches
+   * (note de passage entre deux notes à la tierce, broderie entre deux notes égales).
+   */
+  function varyBar(b, rng, next) {
+    const out = [];
+    const mel = b.mel;
+    let changed = 0;
+    mel.forEach(([d, x], i) => {
+      const nx = i + 1 < mel.length ? mel[i + 1][1] : next;
+      if (x != null && nx != null && d >= 1 && i > 0 && changed < 2) {
+        const gap = nx - x;
+        if (Math.abs(gap) === 2) {
+          out.push([d / 2, x], [d / 2, x + Math.sign(gap)]);
+          changed++;
+          return;
+        }
+        if (gap === 0 || Math.abs(gap) >= 3) {
+          out.push([d / 2, x], [d / 2, x + (gap >= 0 ? 1 : -1)]);
+          changed++;
+          return;
+        }
+      }
+      out.push([d, x]);
+    });
+    if (!changed && mel.length && mel[0][0] >= 1 && mel[0][1] != null) {
+      const [d, x] = mel[0];
+      out.splice(0, 1, [d / 2, x], [d / 4, x + 1], [d / 4, x]);
+    }
+    void rng;
+    return { mel: out, harm: b.harm.map((h) => h.slice()) };
+  }
+
+  /* Réalisation : mélodie à la main droite, accompagnement à la main gauche. */
+  /** Basse grave (ré2–mi3), au plus près de la précédente, pour laisser l'accompagnement dans la portée. */
+  function bassLow(n, prev) {
+    const opts = [1, 2, 3].map((o) => note(n.step, n.alt, o)).filter((x) => x.midi >= 38 && x.midi <= 52);
+    const ref = prev ? prev.midi : 45;
+    return opts.sort((a, z) => Math.abs(a.midi - ref) - Math.abs(z.midi - ref))[0];
+  }
+  /** Notes de l'accord au-dessus de la basse (tierce et quinte, ou tierce et septième). */
+  function upperOf(c, b) {
+    let ns = c.tones.filter((n) => pcOf(n) !== pcOf(b));
+    if (ns.length > 2) ns = c.tones.length === 4 ? ns.filter((n) => n !== c.tones[2]) : ns.slice(0, 2);
+    const out = [];
+    let last = b.midi;
+    for (const n of ns) {
+      let x = note(n.step, n.alt, b.oct);
+      while (x.midi <= last) x = note(x.step, x.alt, x.oct + 1);
+      out.push(x);
+      last = x.midi;
+    }
+    return out.slice(0, 2);
+  }
+  function lhOf(texture, s, b, q) {
+    const up = upperOf(s.c, b);
+    const [m1, m2] = up.length > 1 ? up : [up[0], up[0]];
+    if (texture === 'waltz' && s.d === 3) return [ev(s.t, 1, [b]), ev(s.t + 1, 1, up), ev(s.t + 2, 1, up)];
+    if (texture === 'alberti' || texture === 'arp') {
+      const seq = texture === 'alberti' ? [b, m2, m1, m2] : [b, m1, m2, m1];
+      return Array.from({ length: Math.round(s.d * 2) }, (_, i) => ev(s.t + i / 2, 0.5, [seq[i % 4]]));
+    }
+    if (texture === 'bass') return [ev(s.t, s.d, [b])];
+    void q;
+    return [ev(s.t, s.d, [b, ...up])];
+  }
+  /** Note de mélodie : degré x à partir de la tonique à l'octave oct ; en mineur, sensible haussée sur V. */
+  function melNote(k, x, oct, c) {
+    const lead = k.mode === 'min' && c && c.pcs.includes(pcOf(degree(k, 6, 4, true)));
+    return degree(k, x, oct, lead);
+  }
+  /**
+   * Mesures en degrés → pièce brute. Chaque mesure peut porter sa tonalité (b.key) ; la mélodie est
+   * placée autour du si central. Retourne { raw, labels, bars } (bars : notes réalisées par mesure).
+   */
+  function realize(k0, bars, { meter = '4/4', texture = 'block', repeats = [] } = {}) {
+    const q = METER_Q[meter] || 4;
+    const keyOf = (b) => b.key || k0;
+    // octave de la mélodie choisie pour chaque tonalité traversée : centrée sur le si central, dans la portée
+    const byKey = new Map();
+    bars.forEach((b) => b.mel.forEach(([, x]) => x != null && (byKey.get(keyOf(b)) || byKey.set(keyOf(b), []).get(keyOf(b))).push(x)));
+    const octOf = new Map();
+    byKey.forEach((xs, kk) => {
+      let best = Infinity;
+      for (const o of [3, 4, 5]) {
+        const ms = xs.map((x) => degree(kk, x, o, false).midi);
+        const lo = Math.min(...ms);
+        const hi = Math.max(...ms);
+        const mean = ms.reduce((a, x) => a + x, 0) / ms.length;
+        const pen = Math.abs(mean - 71) + Math.max(0, 60 - lo) * 4 + Math.max(0, hi - 83) * 4;
+        if (pen < best) {
+          best = pen;
+          octOf.set(kk, o);
+        }
+      }
+    });
+    let prevB = null;
+    const labels = [];
+    const notes = [];
+    const out = bars.map((b, bi) => {
+      const kk = keyOf(b);
+      const o = octOf.get(kk) || 4;
+      let t = 0;
+      const segs = b.harm.map(([d, sym]) => {
+        const c = chord(kk.mode === 'min' ? minorSym(sym) : sym, kk);
+        const s = { t, d, c };
+        t += d;
+        labels.push({ bar: bi, t: s.t, label: c.label, name: c.name });
+        return s;
+      });
+      const at = (tt) => segs.filter((s) => s.t <= tt + 1e-6).pop();
+      let tm = 0;
+      const mel = [];
+      const rh = b.mel.map(([d, x]) => {
+        let e;
+        if (x == null) e = { ...ev(tm, d, []), rest: true };
+        else {
+          const n = melNote(kk, x, o, at(tm).c);
+          mel.push({ t: tm, d, n });
+          e = ev(tm, d, [n]);
+        }
+        tm += d;
+        return e;
+      });
+      const lh = [];
+      const bass = [];
+      for (const s of segs) {
+        const bn = bassLow(s.c.bass, prevB);
+        prevB = bn;
+        bass.push(bn);
+        lh.push(...lhOf(texture === 'waltz' && s.d !== 3 ? 'block' : texture, s, bn, q));
+      }
+      notes.push({ mel, bass, lh: lh.flatMap((e) => e.notes.map((n) => note(n.step, n.alt, n.oct))), key: kk });
+      return [rh, lh];
+    });
+    const raw = rawPiece(k0.fifths, meter, out);
+    for (const [a, z] of repeats) {
+      if (raw.bars[a]) raw.bars[a].rs = true;
+      if (raw.bars[z]) raw.bars[z].re = true;
+    }
+    return { raw, labels, bars: notes };
+  }
+  const TEXTURES = { '4/4': ['block', 'alberti', 'arp', 'bass'], '3/4': ['block', 'waltz', 'bass'] };
+  const MAJ = { 1: [-2, -1, 0, 1, 2], 2: [-3, -2, -1, 0, 1, 2, 3] };
+  /** Gabarit, tonalité et texture tirés au sort ; meter : '4/4', '3/4' ou null. */
+  function draw(rng, level, meter = null) {
+    const T = pick(rng, TUNES.filter((t) => !meter || t.m === meter));
+    return { T, k: key(pick(rng, MAJ[level])), texture: pick(rng, TEXTURES[T.m]), ti: TUNES.indexOf(T) };
+  }
+  const barsOf = (T, part) => T[part].map((p) => tb(p, METER_Q[T.m]));
+  /** Période de huit mesures : question (a + q), réponse parallèle (a + r) ou contrastante (c + r). */
+  const periodBars = (T, contrast = false) => [...barsOf(T, 'a'), ...barsOf(T, 'q'), ...barsOf(T, contrast ? 'c' : 'a'), ...barsOf(T, 'r')];
+  const marksOf = (o) => Object.fromEntries(Object.entries(o).map(([b, text]) => [b, text]));
+  /** Vue d'un exemple mélodique : { type: 'score', raw, labels, marks }. */
+  function tuneView(k, bars, o = {}, marks = null) {
+    const r = realize(k, bars, o);
+    return { type: 'score', raw: r.raw, labels: r.labels, marks: marks ? marksOf(marks) : null, real: r };
+  }
+  const lastMel = (r, bi) => r.bars[bi].mel[r.bars[bi].mel.length - 1].n;
+  const firstMel = (r, bi) => r.bars[bi].mel[0].n;
+  const mes = (i) => `mesure ${i + 1}`;
+  const nList = (xs) => list(xs.map((i) => i + 1));
+
+  /* Étape 4 : les phrases */
+  function qPhrase(rng, level) {
+    const { T, k, texture, ti } = draw(rng, level);
+    const o = { meter: T.m, texture };
+    if (level === 1) {
+      const contrast = rng() < 0.4;
+      const bars = periodBars(T, contrast);
+      const v = tuneView(k, bars, o);
+      if (rng() < 0.7)
+        return {
+          prompt: 'Touche la dernière mesure de la première phrase.',
+          view: v,
+          pick: 1,
+          answer: [3],
+          explain: `La première phrase s’arrête ${mes(3)} : une note longue${T.q[1][0].includes('r') ? ' suivie d’un silence' : ''}, sur l’accord de V. La seconde phrase repart, puis se pose ${mes(7)}, sur I.`,
+          reveal: { 0: 'Phrase 1', 4: 'Phrase 2' },
+          listen: true,
+          sig: `ph1${ti}${contrast}${k.fifths}`,
+        };
+      return {
+        prompt: 'Combien de mesures compte chaque phrase de cet extrait ?',
+        view: v,
+        choices: [2, 4, 8].map((x) => ({ id: String(x), label: `${x} mesures` })),
+        answer: '4',
+        explain: `Deux phrases de quatre mesures : la première s’arrête ${mes(3)} (note longue, accord de V), la seconde ${mes(7)}, sur I.`,
+        reveal: { 0: 'Phrase 1', 4: 'Phrase 2' },
+        listen: true,
+        sig: `ph2${ti}${contrast}${k.fifths}`,
+      };
+    }
+    const bars = [...barsOf(T, 'a'), ...barsOf(T, 'q'), ...barsOf(T, 'a'), ...barsOf(T, 'r'), ...barsOf(T, 'c'), ...barsOf(T, 'r')];
+    return {
+      prompt: 'Touche la dernière mesure de chaque phrase, puis valide.',
+      view: tuneView(k, bars, o),
+      pick: 'n',
+      answer: [3, 7, 11],
+      explain: `Trois phrases de quatre mesures, qui finissent ${mes(3)} (arrêt sur V), ${mes(7)} et ${mes(11)} (sur I). À chaque fois : note longue et cadence.`,
+      reveal: { 0: 'Phrase 1', 4: 'Phrase 2', 8: 'Phrase 3' },
+      listen: true,
+      sig: `ph3${ti}${k.fifths}`,
+    };
+  }
+  function tPhrase(rng, level, i) {
+    const { T, k, texture } = draw(rng, level);
+    const n = level === 1 ? 2 : 3;
+    const bars = n === 2 ? periodBars(T, i % 2 === 1) : [...barsOf(T, 'a'), ...barsOf(T, 'q'), ...barsOf(T, 'a'), ...barsOf(T, 'r'), ...barsOf(T, 'c'), ...barsOf(T, 'r')];
+    const v = tuneView(k, bars, { meter: T.m, texture });
+    const ends = Array.from({ length: n }, (_, j) => 4 * j + 3);
+    const ns = ends.map((bi) => lastMel(v.real, bi));
+    return {
+      prompt: `Joue la dernière note de la mélodie de chaque phrase (${n === 2 ? 'deux phrases' : 'trois phrases'}), dans l’ordre.`,
+      view: { ...v, labels: null },
+      steps: ns.map((x, j) => ({ pcs: [pcOf(x)], together: false, label: `fin de la phrase ${j + 1}`, names: namesOf([x], k.fifths) })),
+      explain: `Les phrases finissent ${list(ends.map((bi) => `mesure ${bi + 1}`))} : ${list(ns.map((x) => nmIn(x, k.fifths)))}.`,
+    };
+  }
+  function qPeriode(rng, level) {
+    const { T, k, texture, ti } = draw(rng, level);
+    const o = { meter: T.m, texture };
+    const r = rng();
+    if (r < 0.4) {
+      const isQ = rng() < 0.5;
+      const bars = [...barsOf(T, 'a'), ...barsOf(T, isQ ? 'q' : 'r')];
+      const v = tuneView(k, bars, o);
+      const last = v.real.bars[3];
+      return {
+        prompt: 'Cette phrase est-elle une question ou une réponse ?',
+        view: v,
+        choices: [{ id: 'q', label: 'Une question : elle reste en suspens' }, { id: 'r', label: 'Une réponse : elle se pose' }],
+        answer: isQ ? 'q' : 'r',
+        explain: isQ ? `Elle s’arrête sur l’accord de V (${chord('V', k).name}), mélodie sur ${nmIn(lastMel(v.real, 3), k.fifths)} : la musique attend une suite. C’est une question (demi-cadence).` : `V puis I, et la mélodie finit sur la tonique, ${nm(last.mel[last.mel.length - 1].n)} : la phrase se pose. C’est une réponse (cadence parfaite).`,
+        listen: true,
+        sig: `pq${ti}${isQ}${k.fifths}`,
+      };
+    }
+    if (level === 1 || r < 0.65) {
+      const contrast = level === 2 && rng() < 0.5;
+      return {
+        prompt: 'Touche la mesure où la question s’arrête.',
+        view: tuneView(k, periodBars(T, contrast), o),
+        pick: 1,
+        answer: [3],
+        explain: `La question s’arrête ${mes(3)}, sur V : une virgule. La réponse (mesures 5 à 8) se pose sur I.`,
+        reveal: { 0: 'Question', 4: 'Réponse' },
+        listen: true,
+        sig: `pp${ti}${contrast}${k.fifths}`,
+      };
+    }
+    const contrast = rng() < 0.5;
+    return {
+      prompt: 'La réponse (mesures 5 à 8) commence-t-elle comme la question ?',
+      view: tuneView(k, periodBars(T, contrast), o),
+      choices: [{ id: 'par', label: 'Oui : même début' }, { id: 'con', label: 'Non : un autre début' }],
+      answer: contrast ? 'con' : 'par',
+      explain: contrast ? 'Mesures 5 et 6 : un autre dessin, une autre harmonie. Seule la fin conclut : c’est une période contrastante.' : 'Mesures 5 et 6 = mesures 1 et 2 : la réponse reprend le début de la question, seule la fin change. C’est une période parallèle.',
+      reveal: { 0: 'Question', 4: 'Réponse' },
+      listen: true,
+      sig: `pc${ti}${contrast}${k.fifths}`,
+    };
+  }
+  function tPeriode(rng, level, i) {
+    const { T, k, texture } = draw(rng, level);
+    // pour la consigne d'accords, l'accompagnement montre l'accord entier
+    const v = tuneView(k, periodBars(T, level === 2 && rng() < 0.5), { meter: T.m, texture: i % 2 === 0 ? texture : T.m === '3/4' ? 'waltz' : 'block' });
+    if (i % 2 === 0) {
+      const ns = [lastMel(v.real, 3), lastMel(v.real, 7)];
+      return {
+        prompt: 'Joue la dernière note de la question, puis la dernière note de la réponse.',
+        view: { ...v, labels: null },
+        steps: ns.map((x, j) => ({ pcs: [pcOf(x)], together: false, label: j ? 'fin de la réponse' : 'fin de la question', names: namesOf([x], k.fifths) })),
+        explain: `La question finit sur ${nmIn(ns[0], k.fifths)} (mesure 4, sur V), la réponse sur ${nm(ns[1])}, la tonique (mesure 8).`,
+      };
+    }
+    const seq = ['V', 'I'].map((s) => chord(s, k));
+    return {
+      prompt: `En ${k.name} : joue l’accord sur lequel la question s’arrête, puis celui sur lequel la réponse se pose.`,
+      view: { ...v, labels: null },
+      steps: seq.map((c) => ({ pcs: c.pcs, together: true, label: c.label, names: namesOf(c.tones) })),
+      explain: `La question s’arrête sur V (${tonesOf(seq[0])}), la réponse se pose sur I (${tonesOf(seq[1])}).`,
+    };
+  }
+
+  /* Étape 5 : les procédés */
+  const PROC = { rep: 'Répétition', var: 'Variation', seq: 'Marche', con: 'Contraste' };
+  function transformed(rng, T, type, level) {
+    const A = barsOf(T, 'a');
+    if (type === 'rep') return { bars: A.map(cloneBar), s: 0 };
+    if (type === 'var') return { bars: A.map((b, i) => varyBar(b, rng, i < A.length - 1 ? A[i + 1].mel[0][1] : null)), s: 0 };
+    if (type === 'seq') {
+      const s = pick(rng, level === 1 ? [1, -1] : [1, -1, 2, -2]);
+      return { bars: A.map((b) => shiftBar(b, s)), s };
+    }
+    const others = TUNES.filter((u) => u !== T && u.m === T.m && rhythmOf(barsOf(u, 'c')) !== rhythmOf(A));
+    return { bars: barsOf(pick(rng, others.length ? others : TUNES.filter((u) => u !== T && u.m === T.m)), 'c'), s: 0 };
+  }
+  const stepWord = (s) => `${Math.abs(s) === 1 ? 'd’un degré' : 'de deux degrés'} vers le ${s > 0 ? 'haut' : 'bas'}`;
+  function qRepet(rng, level) {
+    const { T, k, texture, ti } = draw(rng, level);
+    const types = level === 1 ? ['rep', 'seq', 'con'] : ['rep', 'var', 'seq', 'con'];
+    const type = pick(rng, types);
+    const tr = transformed(rng, T, type, level);
+    const bars = [...barsOf(T, 'a'), ...tr.bars];
+    const why = {
+      rep: 'Mêmes notes, même rythme, même harmonie : c’est une répétition.',
+      var: 'Même début et même harmonie, mais des notes ajoutées entre les notes du modèle : c’est une variation.',
+      seq: `Le même dessin et le même rythme, mais tout est décalé ${stepWord(tr.s)}, l’harmonie avec : c’est une marche.`,
+      con: 'Un autre rythme, un autre dessin, une autre harmonie : c’est un contraste.',
+    }[type];
+    return {
+      prompt: 'Les mesures 3 et 4, par rapport aux mesures 1 et 2 ?',
+      view: tuneView(k, bars, { meter: T.m, texture }),
+      choices: types.map((t) => ({ id: t, label: PROC[t] })),
+      answer: type,
+      explain: why,
+      reveal: { 0: 'Modèle', 2: PROC[type] },
+      listen: true,
+      sig: `rp${ti}${type}${tr.s}${k.fifths}`,
+    };
+  }
+  /** Mesures 3–4 = mesures 1–2 à une note près : la note changée, sur un temps, devient une autre note de l'accord. */
+  function tRepet(rng, level) {
+    for (let tries = 0; tries < 40; tries++) {
+      const { T, k, texture } = draw(rng, level);
+      const A = barsOf(T, 'a');
+      const B = A.map(cloneBar);
+      const cands = [];
+      B.forEach((b, bi) => b.mel.forEach(([d, x], mi) => x != null && d >= 1 && (bi || mi) && cands.push([bi, mi])));
+      if (!cands.length) continue;
+      const [bi, mi] = pick(rng, cands);
+      const x = B[bi].mel[mi][1];
+      const alt = pick(rng, [x + 2, x - 2].filter((y) => y >= -3 && y <= 11));
+      B[bi].mel[mi][1] = alt;
+      const v = tuneView(k, [...A, ...B], { meter: T.m, texture });
+      const nb = v.real.bars[2 + bi].mel[mi].n;
+      const ob = v.real.bars[bi].mel[mi].n;
+      if (pcOf(nb) === pcOf(ob)) continue;
+      return {
+        prompt: 'Les mesures 3 et 4 reprennent les mesures 1 et 2, à une note près. Joue cette note.',
+        view: { ...v, labels: null },
+        steps: [{ pcs: [pcOf(nb)], together: false, label: 'la note changée', names: namesOf([nb], k.fifths) }],
+        explain: `Mesure ${3 + bi}, ${nmIn(nb, k.fifths)} au lieu de ${nmIn(ob, k.fifths)}. Tout le reste est répété.`,
+      };
+    }
+    return tAccord(rng, level, true);
+  }
+  /** Marche : un motif d'une mesure, puis n − 1 étapes décalées de s degrés. */
+  function seqBars(cell, meter, n, s) {
+    const b0 = { mel: parseMel(cell), harm: [[METER_Q[meter], 'I']] };
+    return Array.from({ length: n }, (_, i) => shiftBar(b0, i * s));
+  }
+  function qMarche(rng, level) {
+    const meter = pick(rng, ['4/4', '3/4']);
+    const cell = pick(rng, CELLS[meter]);
+    const k = key(pick(rng, MAJ[level]));
+    const ci = CELLS[meter].indexOf(cell);
+    const r = rng();
+    if (r < 0.25) {
+      // répétition ou marche ?
+      const isSeq = rng() < 0.5;
+      const s = isSeq ? pick(rng, [1, -1]) : 0;
+      const n = 3;
+      return {
+        prompt: 'Ces trois mesures : répétition ou marche ?',
+        view: tuneView(k, seqBars(cell, meter, n, s), { meter, texture: 'bass' }),
+        choices: [{ id: 'rep', label: 'Répétition : le motif reste à la même hauteur' }, { id: 'seq', label: 'Marche : le motif se déplace' }],
+        answer: isSeq ? 'seq' : 'rep',
+        explain: isSeq ? `Le motif garde son dessin et se décale ${stepWord(s)} à chaque mesure : une marche.` : 'Le motif revient trois fois à la même hauteur : une répétition.',
+        reveal: { 0: 'Modèle' },
+        listen: true,
+        sig: `mr${ci}${s}${k.fifths}`,
+      };
+    }
+    const s = pick(rng, level === 1 ? [1, -1] : [1, -1, 2, -2]);
+    const n = level === 1 ? 3 : 4;
+    const v = tuneView(k, seqBars(cell, meter, n, s), { meter, texture: pick(rng, ['bass', 'block']) });
+    const marks = Object.fromEntries(Array.from({ length: n }, (_, i) => [i, i ? `${i + 1}e étape` : 'Modèle']));
+    if (level === 1 || r < 0.6)
+      return {
+        prompt: 'Cette marche monte-t-elle ou descend-elle ?',
+        view: v,
+        choices: [{ id: 'up', label: 'Elle monte' }, { id: 'down', label: 'Elle descend' }],
+        answer: s > 0 ? 'up' : 'down',
+        explain: `Chaque mesure reprend le motif ${stepWord(s)} : la marche ${s > 0 ? 'monte' : 'descend'}.`,
+        reveal: marks,
+        listen: true,
+        sig: `md${ci}${s}${k.fifths}`,
+      };
+    return {
+      prompt: 'De combien chaque étape de la marche se déplace-t-elle ?',
+      view: v,
+      choices: [{ id: '1', label: 'D’un degré (une seconde)' }, { id: '2', label: 'De deux degrés (une tierce)' }],
+      answer: String(Math.abs(s)),
+      explain: `D’une mesure à l’autre, chaque note du motif se déplace ${stepWord(s)}${Math.abs(s) === 2 ? ' : une tierce' : ' : une seconde'}.`,
+      reveal: marks,
+      listen: true,
+      sig: `ms${ci}${s}${k.fifths}`,
+    };
+  }
+  function tMarche(rng, level) {
+    const meter = pick(rng, ['4/4', '3/4']);
+    const cell = pick(rng, CELLS[meter]);
+    const k = key(pick(rng, MAJ[level]));
+    const s = pick(rng, level === 1 ? [1, -1] : [1, -1, 2, -2]);
+    const shown = level === 1 ? 2 : 3;
+    const full = tuneView(k, seqBars(cell, meter, shown + 1, s), { meter, texture: 'bass' });
+    const v = tuneView(k, seqBars(cell, meter, shown, s), { meter, texture: 'bass' });
+    const ns = full.real.bars[shown].mel.map((m) => m.n);
+    return {
+      prompt: `Continue la marche à la main droite : joue l’étape suivante, note après note.`,
+      view: { ...v, labels: null },
+      steps: ns.map((x, j) => ({ pcs: [pcOf(x)], together: false, label: `note ${j + 1} sur ${ns.length}`, names: namesOf([x], k.fifths) })),
+      explain: `La marche ${s > 0 ? 'monte' : 'descend'} ${stepWord(s).replace(/ vers le (haut|bas)/, '')} à chaque étape : ${ns.map((x) => nmIn(x, k.fifths)).join(' – ')}.`,
+    };
+  }
+
+  /* Étape 6 : modulation et formes */
+  const TARGET = {
+    V: { d: 4, mode: 'maj', word: 'la tonalité de la dominante' },
+    IV: { d: 3, mode: 'maj', word: 'la tonalité de la sous-dominante' },
+    vi: { d: 5, mode: 'min', word: 'la relative mineure' },
+  };
+  const targetKey = (k, t) => keyOn(degree(k, TARGET[t].d, 4), TARGET[t].mode);
+  /** Note qui fait moduler : fa♯ (vers V), si♭ (vers IV), sol♯ (vers vi) en do majeur. */
+  function modNote(k, t) {
+    const [d, s] = { V: [3, 1], IV: [6, -1], vi: [4, 1] }[t];
+    const n = degree(k, d, 4, false);
+    return note(n.step, n.alt + s, 4);
+  }
+  /** Pourquoi cette note fait moduler : sensible de la nouvelle tonique (vers V, vers vi) ou 4e degré (vers IV). */
+  function modWhy(k, t, k2) {
+    const mn = modNote(k, t);
+    if (t !== 'IV') return `${cap(nmIn(mn, k.fifths))}, absent de l’armure, est la sensible de ${nm(k2.tonic)}`;
+    return `${cap(nmIn(mn, k.fifths))}, absent de l’armure, remplace ${nm({ step: mn.step, alt: mn.alt + 1 })} : c’est la 4e note de ${k2.name}`;
+  }
+  const withKey = (bars, kk) => bars.map((b) => ({ ...cloneBar(b), key: kk }));
+  /** Première mesure (indice) qui contient une note étrangère à l'armure. */
+  function firstForeign(r, fifths) {
+    return r.bars.findIndex((b) => [...b.mel.map((m) => m.n), ...b.lh].some((n) => (n.alt || 0) !== sigAlt(fifths, n.step)));
+  }
+  function modPhrase(rng, level, forceT = null) {
+    const { T, k, texture, ti } = draw(rng, level);
+    const t = forceT || pick(rng, level === 1 ? ['V', 'V', 'stay'] : ['V', 'IV', 'vi', 'stay']);
+    if (t === 'stay') return { T, k, texture, ti, t, k2: k, bars: periodBars(T, false) };
+    const k2 = targetKey(k, t);
+    const first = t === 'IV' ? [...barsOf(T, 'a'), ...barsOf(T, 'r')] : [...barsOf(T, 'a'), ...barsOf(T, 'q')];
+    return { T, k, texture, ti, t, k2, bars: [...first, ...withKey([...barsOf(T, 'a'), ...barsOf(T, 'r')], k2)] };
+  }
+  function qModul(rng, level) {
+    const m = modPhrase(rng, level);
+    const v = tuneView(m.k, m.bars, { meter: m.T.m, texture: m.texture });
+    const opts = level === 1 ? [m.k, targetKey(m.k, 'V')] : [m.k, targetKey(m.k, 'V'), targetKey(m.k, 'IV'), targetKey(m.k, 'vi')];
+    const ff = firstForeign(v.real, m.k.fifths);
+    if (level === 2 && m.t !== 'stay' && ff >= 0 && rng() < 0.4) {
+      return {
+        prompt: 'Touche la première mesure où apparaît une note étrangère à l’armure.',
+        view: v,
+        pick: 1,
+        answer: [ff],
+        explain: `${cap(mes(ff))} : ${modWhy(m.k, m.t, m.k2).replace(/^./, (c) => c.toLowerCase())}. La phrase quitte ${m.k.name} pour ${m.k2.name}, ${TARGET[m.t].word}.`,
+        reveal: { 0: cap(m.k.name), 4: cap(m.k2.name) },
+        listen: true,
+        sig: `mf${m.ti}${m.t}${m.k.fifths}`,
+      };
+    }
+    return {
+      prompt: `Cette phrase commence en ${m.k.name}. Dans quelle tonalité se pose-t-elle ?`,
+      view: v,
+      choices: opts.map((x) => ({ id: x.name, label: x === m.k ? `${x.name} (la même)` : x.name })),
+      answer: m.k2.name,
+      explain:
+        m.t === 'stay'
+          ? `Aucune note étrangère à l’armure, et la mélodie finit sur ${nm(m.k.tonic)} : la phrase reste en ${m.k.name}.`
+          : `${modWhy(m.k, m.t, m.k2)} (${mes(ff)}) ; la phrase se pose sur ${nm(m.k2.tonic)}. Elle a modulé en ${m.k2.name}, ${TARGET[m.t].word}.`,
+      reveal: m.t === 'stay' ? null : { 0: cap(m.k.name), 4: cap(m.k2.name) },
+      listen: true,
+      sig: `mq${m.ti}${m.t}${m.k.fifths}`,
+    };
+  }
+  function tModul(rng, level, i) {
+    const k = key(pick(rng, MAJ[level]));
+    const t = level === 1 ? 'V' : ['V', 'IV', 'vi', 'V'][i % 4];
+    const k2 = targetKey(k, t);
+    const mn = modNote(k, t);
+    return {
+      prompt: `En ${k.name}, quelle note fait moduler vers ${k2.name} ? Joue-la, puis la nouvelle tonique.`,
+      steps: [
+        { pcs: [pcOf(mn)], together: false, label: 'la note qui fait moduler', names: namesOf([mn], k.fifths) },
+        { pcs: [pcOf(k2.tonic)], together: false, label: 'la nouvelle tonique', names: namesOf([k2.tonic], k.fifths) },
+      ],
+      explain: t === 'IV' ? `${cap(nmIn(mn, k.fifths))} remplace ${nm({ step: mn.step, alt: mn.alt + 1 })} : la 4e note de ${k2.name}, absente de ${k.name}. ${cap(k2.name)} est ${TARGET[t].word} de ${k.name}.` : `${cap(nmIn(mn, k.fifths))} : la sensible de ${nm(k2.tonic)}, qui conduit à la nouvelle tonique. ${cap(k2.name)} est ${TARGET[t].word} de ${k.name}.`,
+    };
+  }
+  /** Petites formes : sections de quatre mesures. A ferme (a + r), B contraste (autre gabarit, arrêt sur V). */
+  function formOf(T, k, form, U, W, cKind = 'vi') {
+    const A = [...barsOf(T, 'a'), ...barsOf(T, 'r')];
+    if (form === 'binaire') return { bars: [...barsOf(T, 'a'), ...barsOf(T, 'q'), ...barsOf(U, 'c'), ...barsOf(T, 'r')], marks: { 0: 'A', 4: 'B' }, repeats: [[0, 3], [4, 7]] };
+    if (form === 'ternaire') return { bars: [...A, ...barsOf(U, 'a'), ...barsOf(U, 'q'), ...A.map(cloneBar)], marks: { 0: 'A', 4: 'B', 8: 'A' }, repeats: [] };
+    const kc = targetKey(k, cKind);
+    return { bars: [...A, ...barsOf(U, 'a'), ...barsOf(U, 'q'), ...A.map(cloneBar), ...withKey([...barsOf(W, 'a'), ...barsOf(W, 'r')], kc), ...A.map(cloneBar)], marks: { 0: 'A', 4: 'B', 8: 'A', 12: 'C', 16: 'A' }, repeats: [] };
+  }
+  function formBars(rng, level, form) {
+    const { T, k, texture, ti } = draw(rng, level);
+    const others = TUNES.filter((u) => u !== T && u.m === T.m && rhythmOf(barsOf(u, 'a')) !== rhythmOf(barsOf(T, 'a')));
+    const U = pick(rng, others);
+    const W = pick(rng, others.length > 1 ? others.filter((x) => x !== U) : others);
+    return { T, k, texture, ti, meter: T.m, ...formOf(T, k, form, U, W, pick(rng, ['IV', 'vi'])) };
+  }
+  const FORM_LABEL = { binaire: 'Binaire : A B', ternaire: 'Ternaire : A B A', rondo: 'Rondo : A B A C A', sonate: 'Forme sonate : exposition, développement, réexposition' };
+  function qForme(rng, level, forms) {
+    const form = pick(rng, forms);
+    const f = formBars(rng, level, form);
+    const v = tuneView(f.k, f.bars, { meter: f.meter, texture: f.texture, repeats: f.repeats });
+    const why = {
+      binaire: 'Deux parties de quatre mesures, chacune reprise : A s’arrête sur V, B conclut sur I. Forme binaire.',
+      ternaire: 'Mesures 9 à 12 = mesures 1 à 4 : A revient après B, qui contraste. Forme ternaire.',
+      rondo: 'A revient après B (mesure 9), puis après C (mesure 17) : un refrain et deux couplets. Rondo.',
+    }[form];
+    const r = rng();
+    if (level === 2 && form !== 'binaire' && r < 0.4) {
+      const ans = form === 'ternaire' ? [8] : [8, 16];
+      return {
+        prompt: form === 'ternaire' ? 'Touche la mesure où A revient.' : 'Touche le début de chaque retour de A, puis valide.',
+        view: v,
+        pick: form === 'ternaire' ? 1 : 'n',
+        answer: ans,
+        explain: `A revient ${list(ans.map((i) => `mesure ${i + 1}`))} : mêmes notes, même rythme que les mesures 1 à 4.`,
+        reveal: f.marks,
+        listen: true,
+        sig: `fp${form}${f.ti}${f.k.fifths}`,
+      };
+    }
+    if (level === 2 && form === 'binaire' && r < 0.3)
+      return {
+        prompt: 'Touche la première mesure de la partie B.',
+        view: v,
+        pick: 1,
+        answer: [4],
+        explain: 'Le signe de reprise de la mesure 4 ferme la partie A ; la partie B commence mesure 5, avec un nouveau signe de reprise.',
+        reveal: f.marks,
+        listen: true,
+        sig: `fb${f.ti}${f.k.fifths}`,
+      };
+    return {
+      prompt: 'Quelle est la forme de cette petite pièce ?',
+      view: v,
+      choices: forms.map((x) => ({ id: x, label: FORM_LABEL[x] })),
+      answer: form,
+      explain: why,
+      reveal: f.marks,
+      listen: true,
+      sig: `fq${form}${f.ti}${f.k.fifths}`,
+    };
+  }
+  function tForme(rng, level, i, forms) {
+    const form = forms[i % forms.length];
+    const f = formBars(rng, level, form);
+    const v = tuneView(f.k, f.bars, { meter: f.meter, texture: f.texture, repeats: f.repeats });
+    if (form === 'binaire') {
+      const ns = [v.real.bars[3].bass.slice(-1)[0], v.real.bars[7].bass.slice(-1)[0]];
+      return {
+        prompt: 'Joue la dernière note de basse de la partie A, puis celle de la partie B.',
+        view: { ...v, labels: null },
+        steps: ns.map((x, j) => ({ pcs: [pcOf(x)], together: false, label: j ? 'fin de B' : 'fin de A', names: namesOf([x], f.k.fifths) })),
+        explain: `A finit sur ${nm(ns[0])} (V) : une virgule. B finit sur ${nm(ns[1])} (I) : le point final.`,
+      };
+    }
+    const starts = form === 'ternaire' ? [0, 4] : [4, 12];
+    const ns = starts.map((bi) => firstMel(v.real, bi));
+    const what = form === 'ternaire' ? ['A', 'B'] : ['B', 'C'];
+    return {
+      prompt: form === 'ternaire' ? 'Joue la première note de la mélodie de A, puis celle de B.' : 'Joue la première note de la mélodie du couplet B, puis celle du couplet C.',
+      view: { ...v, labels: null },
+      steps: ns.map((x, j) => ({ pcs: [pcOf(x)], together: false, label: `début de ${what[j]}`, names: namesOf([x], f.k.fifths) })),
+      explain: `${what[0]} commence ${mes(starts[0])} par ${nmIn(ns[0], f.k.fifths)}, ${what[1]} ${mes(starts[1])} par ${nmIn(ns[1], f.k.fifths)}.`,
+    };
+  }
+  // Forme sonate : questions de connaissance (niveau 2 du rondo).
+  const SONATA_Q = [
+    { prompt: 'Dans une forme sonate en do majeur, en quelle tonalité arrive le 2e thème de l’exposition ?', choices: ['do majeur', 'sol majeur', 'fa majeur', 'la mineur'], answer: 'sol majeur', explain: 'À la dominante : en do majeur, le 2e thème arrive en sol majeur. C’est le cas dans la Sonatine de Clementi (mesure 9).' },
+    { prompt: 'Et dans la réexposition, en quelle tonalité revient ce 2e thème ?', choices: ['do majeur', 'sol majeur', 'fa majeur', 'do mineur'], answer: 'do majeur', explain: 'À la tonique : la réexposition ramène les deux thèmes en do. Chez Clementi, mesure 32, le thème 2 revient une quinte plus bas qu’à la mesure 9.' },
+    { prompt: 'Quelle partie de la forme sonate fait voyager les thèmes dans d’autres tonalités ?', choices: ['L’exposition', 'Le développement', 'La réexposition'], answer: 'Le développement', explain: 'Le développement : il découpe et transforme les thèmes, loin de la tonique. Chez Clementi, mesures 16 à 23, en do mineur.' },
+    { prompt: 'Dans quel ordre se suivent les trois parties d’une forme sonate ?', choices: ['Exposition, développement, réexposition', 'Développement, exposition, réexposition', 'Exposition, réexposition, développement'], answer: 'Exposition, développement, réexposition', explain: 'Exposer les thèmes, les développer, puis les réexposer.' },
+  ];
+  function qRondo(rng, level) {
+    if (level === 2 && rng() < 0.3) {
+      const s = pick(rng, SONATA_Q);
+      return { prompt: s.prompt, choices: s.choices.map((x) => ({ id: x, label: x })), answer: s.answer, explain: s.explain, sig: `so${SONATA_Q.indexOf(s)}` };
+    }
+    return qForme(rng, level, ['ternaire', 'rondo']);
+  }
+
   const STAGES = [
     { n: 1, title: 'Tonalité', sub: 'Ce que disent l’armure et la fin d’une pièce' },
     { n: 2, title: 'Accords', sub: 'Les accords de la tonalité, sous toutes leurs formes' },
     { n: 3, title: 'Cadences', sub: 'La ponctuation des phrases' },
+    { n: 4, title: 'Phrases', sub: 'Où la musique respire, et comment les phrases se répondent' },
+    { n: 5, title: 'Procédés', sub: 'Répéter, varier, enchaîner : ce que devient une idée' },
+    { n: 6, title: 'Formes', sub: 'Le plan d’ensemble : tonalités traversées, parties qui reviennent' },
   ];
   const NOTIONS = [
     { id: 'armure', stage: 1, title: 'L’armure', sub: 'Lire la tonalité dans les dièses et les bémols', quiz: qArmure, task: tArmure },
@@ -2498,6 +3329,13 @@ const Theory = (() => {
     { id: 'septieme', stage: 2, title: 'La septième de dominante', sub: 'V7 : quatre notes qui appellent la tonique', quiz: qSeptieme, task: tSeptieme },
     { id: 'parfaite', stage: 3, title: 'Point ou virgule', sub: 'Cadence parfaite et demi-cadence', quiz: (r, l) => qCadence(r, l, ['parfaite', 'demi']), task: (r, l, i) => tCadence(r, l, i, ['parfaite', 'demi']) },
     { id: 'cadences', stage: 3, title: 'Cadences plagale et rompue', sub: 'Le « amen » et la surprise', quiz: (r, l) => qCadence(r, l, ['parfaite', 'demi', 'plagale', 'rompue']), task: (r, l, i) => tCadence(r, l, i, ['plagale', 'rompue']) },
+    { id: 'phrase', stage: 4, title: 'La phrase', sub: 'Note longue, silence, cadence : repérer où elle finit', quiz: qPhrase, task: tPhrase },
+    { id: 'periode', stage: 4, title: 'Question et réponse', sub: 'Deux phrases qui vont ensemble : la période', quiz: qPeriode, task: tPeriode },
+    { id: 'repetition', stage: 5, title: 'Répéter, varier, contraster', sub: 'Pareil, presque pareil, ou autre chose', quiz: qRepet, task: tRepet },
+    { id: 'marche', stage: 5, title: 'La marche', sub: 'Le même motif, un degré plus haut ou plus bas', quiz: qMarche, task: tMarche },
+    { id: 'modulation', stage: 6, title: 'Changer de tonalité', sub: 'La modulation, et la note qui l’annonce', quiz: qModul, task: tModul },
+    { id: 'binaire', stage: 6, title: 'Binaire et ternaire', sub: 'A B, ou A B A : le plan d’une petite pièce', quiz: (r, l) => qForme(r, l, ['binaire', 'ternaire']), task: (r, l, i) => tForme(r, l, i, ['binaire', 'ternaire']) },
+    { id: 'rondo', stage: 6, title: 'Rondo et forme sonate', sub: 'Un refrain qui revient ; deux thèmes qui voyagent', quiz: qRondo, task: (r, l, i) => tForme(r, l, i, ['rondo']) },
   ];
 
   /* ---------- Chiffrage des pièces annotées ---------- */
@@ -2562,7 +3400,7 @@ const Theory = (() => {
     const p = phrase(key(fifths, mode), prog, o);
     return { type: 'score', raw: p.raw, labels: p.labels };
   }
-  const piece = (id, from, to) => ({ type: 'piece', id, from, to });
+  const piece = (id, from, to, marks = null) => ({ type: 'piece', id, from, to, marks });
   const LESSONS = {
     armure: [
       { title: 'Ce que dit l’armure', text: ['Les dièses ou les bémols écrits juste après la clé forment l’armure. Ils valent pour toute la pièce : avec fa♯ à l’armure, chaque fa se joue fa♯, à toutes les octaves.', 'L’armure annonce aussi la tonalité.'], view: () => sig(2), caption: 'Fa♯ et do♯ à l’armure : tous les fa et tous les do sont dièses.' },
@@ -2607,7 +3445,165 @@ const Theory = (() => {
     ],
   };
 
-  return { STEP, key, keyOn, degree, chord, phrase, rawPiece, nm, nmIn, pcOf, sigNotes, STAGES, NOTIONS, LESSONS, CAD_LABEL, placeAnalysis, checkPlaced };
+  /* ---------- Exemples fixes des leçons des étapes 4 à 6 ---------- */
+  const per = (f, ti, contrast, texture, marks) => tuneView(key(f), periodBars(TUNES[ti], contrast), { meter: TUNES[ti].m, texture }, marks);
+  function lessonPair(f, ti, type, o = {}) {
+    const T = TUNES[ti];
+    const A = barsOf(T, 'a');
+    let B;
+    if (type === 'rep') B = A.map(cloneBar);
+    else if (type === 'var') B = A.map((b, i) => varyBar(b, null, i < A.length - 1 ? A[i + 1].mel[0][1] : null));
+    else if (type === 'seq') B = A.map((b) => shiftBar(b, o.s || 1));
+    else B = barsOf(TUNES[o.other], 'c');
+    return tuneView(key(f), [...A, ...B], { meter: T.m, texture: o.texture || 'block' }, { 0: 'Modèle', 2: PROC[type] });
+  }
+  const seqView = (f, meter, ci, n, s, texture) => tuneView(key(f), seqBars(CELLS[meter][ci], meter, n, s), { meter, texture }, Object.fromEntries(Array.from({ length: n }, (_, i) => [i, i ? `${i + 1}e étape` : 'Modèle'])));
+  function modLesson(f, ti, t) {
+    const T = TUNES[ti];
+    const k = key(f);
+    const k2 = targetKey(k, t);
+    const first = t === 'IV' ? [...barsOf(T, 'a'), ...barsOf(T, 'r')] : [...barsOf(T, 'a'), ...barsOf(T, 'q')];
+    return tuneView(k, [...first, ...withKey([...barsOf(T, 'a'), ...barsOf(T, 'r')], k2)], { meter: T.m, texture: 'block' }, { 0: cap(k.name), 4: cap(k2.name) });
+  }
+  function formLesson(ti, form) {
+    const T = TUNES[ti];
+    const others = TUNES.filter((u) => u !== T && u.m === T.m && rhythmOf(barsOf(u, 'a')) !== rhythmOf(barsOf(T, 'a')));
+    const f = formOf(T, key(0), form, others[0], others[1] || others[0], 'vi');
+    return tuneView(key(0), f.bars, { meter: T.m, texture: 'block', repeats: f.repeats }, f.marks);
+  }
+
+  const LESSONS2 = {
+    phrase: [
+      { title: 'Une phrase, une respiration', text: ['La musique avance par phrases, comme un texte. Chaque phrase finit sur une note plus longue, souvent suivie d’un silence : l’endroit où l’on respire.', 'Le plus souvent, une phrase dure quatre mesures.'], view: () => per(0, 0, false, 'block', { 0: 'Phrase 1', 4: 'Phrase 2' }), caption: 'Deux phrases de quatre mesures. Chacune finit sur une note longue.' },
+      { title: 'Trois indices de fin', text: ['Une note longue, un silence, et une cadence : l’arrêt sur V, ou V puis I.', 'Autre indice : ce qui recommence. Le début d’une phrase ressemble souvent au début de la précédente.'], view: () => per(1, 5, false, 'waltz', { 0: 'Phrase 1', 4: 'Phrase 2' }), caption: 'En 3/4 : la phrase 1 s’arrête sur V (mesure 4), la phrase 2 reprend le même début et se pose sur I.' },
+      { title: 'La carrure', text: ['Des phrases de quatre mesures, groupées par deux en huit, puis en seize : c’est la carrure, très régulière dans la musique classique.', 'Compter les phrases aide à lire : on sait où l’on va, et où respirer.'], view: () => piece('mozart-k2', 1, 8, { 1: 'Phrase 1', 5: 'Phrase 2' }), caption: 'Mozart, Menuet K. 2 : deux phrases de quatre mesures. La première se pose sur I (mesure 4), la seconde s’arrête sur V (mesure 8).' },
+      { title: 'Des phrases de deux mesures', text: ['Certaines pièces avancent par phrases plus courtes. Le Prélude n° 7 de Chopin en compte huit, de deux mesures chacune, toutes sur le même rythme.'], view: () => piece('chopin-28-7', 0, 8, { 1: 'Phrase 1', 3: 'Phrase 2', 5: 'Phrase 3', 7: 'Phrase 4' }), caption: 'Mesures 1 à 8 : quatre phrases de deux mesures, chacune finit sur une note longue.' },
+    ],
+    periode: [
+      { title: 'Une question, une réponse', text: ['Deux phrases qui vont ensemble : la première s’arrête en suspens, sur V (demi-cadence) ; la seconde lui répond et se pose sur I (cadence parfaite).', 'Ce couple de phrases s’appelle une période.'], view: () => per(-1, 1, false, 'block', { 0: 'Question', 4: 'Réponse' }), caption: 'Fa majeur : la question s’arrête sur V (mesure 4), la réponse se pose sur I (mesure 8).' },
+      { title: 'Le même début', text: ['Souvent, la réponse commence exactement comme la question : seule la fin change. C’est une période parallèle.', 'À la lecture, c’est un cadeau : les mesures 5 et 6 sont déjà connues.'], view: () => per(2, 4, false, 'waltz', { 0: 'Question', 4: 'Réponse' }), caption: 'Ré majeur : mesures 5 et 6 = mesures 1 et 2.' },
+      { title: 'Un autre début', text: ['Parfois la réponse part autrement, puis se pose quand même sur I : c’est une période contrastante.'], view: () => per(0, 3, true, 'alberti', { 0: 'Question', 4: 'Réponse' }), caption: 'La réponse commence sur un autre accord (vi), puis conclut sur I.' },
+      { title: 'Dans ta bibliothèque', text: ['Le Menuet en sol majeur de Petzold : la question (mesures 1 à 8) s’arrête sur ré, l’accord de V. La réponse (9 à 16) reprend la même mélodie, puis se pose sur sol.'], view: () => piece('petzold-anh114', 1, 16, { 1: 'Question', 9: 'Réponse' }), caption: 'Mesure 8 : demi-cadence. Mesure 16 : cadence parfaite.' },
+    ],
+    repetition: [
+      { title: 'Pareil, presque pareil, autrement', text: ['Avec peu d’idées, un compositeur construit beaucoup : il les répète, les varie, ou leur oppose autre chose.', 'Repérer ces gestes fait lire plus vite : ce qui revient est déjà connu.'], view: () => lessonPair(0, 0, 'rep'), caption: 'Mesures 3 et 4 : la répétition exacte des mesures 1 et 2.' },
+      { title: 'La variation', text: ['Le même début, la même harmonie, mais des notes ajoutées ou un rythme changé : on reconnaît l’idée sous ses ornements.'], view: () => lessonPair(0, 0, 'var'), caption: 'Mesures 3 et 4 : les mêmes notes principales, avec des croches de passage.' },
+      { title: 'Le contraste', text: ['Un autre rythme, un autre dessin, une autre harmonie : une idée nouvelle relance l’écoute.'], view: () => lessonPair(0, 0, 'con', { other: 1 }), caption: 'Mesures 3 et 4 : un autre rythme et d’autres accords.' },
+      { title: 'Dans ta bibliothèque', text: ['La Candeur de Burgmüller, mesures 9 à 12 : deux mesures, puis exactement les mêmes.', 'De même, dans le Prélude n° 20 de Chopin, les mesures 9 à 12 répètent les mesures 5 à 8, pianissimo, comme un écho.'], view: () => piece('burgmuller-1', 9, 12, { 9: 'Modèle', 11: 'Répétition' }), caption: 'La Candeur : mesures 11 et 12 = mesures 9 et 10.' },
+      { title: 'L’ostinato', text: ['Un motif répété sans relâche s’appelle un ostinato. Dans la Gymnopédie n° 1 de Satie, l’accompagnement balance entre deux accords, sol puis ré, pendant les seize premières mesures.'], view: () => piece('satie-gymnopedie-1', 1, 8), caption: 'Mesures 1 à 8 : la basse alterne sol et ré, une mesure chacune.' },
+    ],
+    marche: [
+      { title: 'Le même motif, un cran plus loin', text: ['Une marche (on dit aussi une séquence) reprend un motif plusieurs fois de suite, chaque fois un degré plus haut, ou plus bas.', 'L’harmonie avance avec le motif : l’oreille suit sans effort.'], view: () => seqView(0, '4/4', 0, 3, 1, 'bass'), caption: 'Do majeur : le motif monte d’un degré à chaque mesure.' },
+      { title: 'Monter ou descendre', text: ['Une marche montante fait monter la tension ; une marche descendante la relâche.', 'Le pas peut être d’un degré (une seconde) ou de deux (une tierce).'], view: () => seqView(-1, '3/4', 1, 4, -2, 'block'), caption: 'Fa majeur : le motif descend d’une tierce à chaque mesure.' },
+      { title: 'Dans ta bibliothèque', text: ['Mozart, Menuet K. 2 : les mesures 13 à 16 reprennent les mesures 9 à 12, un degré plus bas. La première fois en sol mineur, la seconde en fa majeur.'], view: () => piece('mozart-k2', 9, 16, { 9: 'Modèle', 13: 'Un degré plus bas' }), caption: 'Même dessin, même rythme, un degré plus bas : une marche descendante.' },
+      { title: 'Encore une', text: ['Menuet en la mineur, du Petit livre d’Anna Magdalena Bach : un modèle de deux mesures, repris deux fois, chaque fois un degré plus bas.'], view: () => piece('anh120', 5, 10, { 5: 'Modèle', 7: '2e étape', 9: '3e étape' }), caption: 'Mesures 5–6, 7–8, puis 9–10 : la marche descend.' },
+    ],
+    modulation: [
+      { title: 'Changer de tonalité', text: ['Une pièce part de sa tonalité, s’en éloigne, puis y revient. Passer d’une tonalité à une autre en cours de route s’appelle moduler.', 'En majeur, la destination la plus fréquente est la tonalité de la dominante, V.'], view: () => modLesson(0, 0, 'V'), caption: 'Do majeur, puis sol majeur : la réponse reprend l’idée dans la nouvelle tonalité et se pose sur sol.' },
+      { title: 'La nouvelle sensible', text: ['De do majeur à sol majeur, une seule note change : fa devient fa♯, la sensible de sol.', 'Une altération absente de l’armure, qui revient, annonce souvent une nouvelle tonalité. La fin de la phrase la confirme.'], view: () => modLesson(0, 0, 'V'), caption: 'Le fa♯ apparaît mesure 6 et conduit à sol.' },
+      { title: 'Les tonalités voisines', text: ['Les tonalités voisines ne changent qu’une note : la dominante (un dièse de plus), la sous-dominante (un bémol de plus), et la relative mineure (sa sensible).', 'En do majeur : vers sol majeur, fa♯ ; vers fa majeur, si♭ ; vers la mineur, sol♯.'], view: () => modLesson(0, 5, 'vi'), caption: 'Do majeur, puis la mineur : le sol♯ en est la sensible.' },
+      { title: 'Dans ta bibliothèque', text: ['Le Menuet en sol majeur de Petzold : la seconde partie part vers ré majeur. Le do♯, mesure 20, est la sensible de ré.'], view: () => piece('petzold-anh114', 17, 24, { 17: 'Vers ré majeur' }), caption: 'Mesures 17 à 24 : la phrase se pose en ré majeur.' },
+      { title: 'Vers la relative', text: ['L’autre Menuet en sol majeur (Anh. 116) : sa seconde partie s’assombrit, en mi mineur, la relative. Le ré♯, mesure 17, en est la sensible.'], view: () => piece('anh116', 17, 24, { 17: 'Mi mineur' }), caption: 'Mesures 17 à 24 : cadence en mi mineur.' },
+    ],
+    binaire: [
+      { title: 'A B : la forme binaire', text: ['Deux parties, chacune reprise (les signes de reprise encadrent chaque partie). La première s’éloigne et s’arrête sur V ; la seconde revient à la tonique.', 'C’est la forme de presque tous les menuets.'], view: () => formLesson(0, 'binaire'), caption: 'A s’arrête sur V (mesure 4), B conclut sur I.' },
+      { title: 'A B A : la forme ternaire', text: ['Une partie A, une partie B qui contraste, puis A qui revient. Le retour donne le sentiment de rentrer chez soi.'], view: () => formLesson(5, 'ternaire'), caption: 'Mesures 9 à 12 = mesures 1 à 4.' },
+      { title: 'Dans ta bibliothèque', text: ['Le Menuet en sol majeur de Petzold : partie A (mesures 1 à 16), puis partie B (17 à 32), chacune reprise. B ne ramène pas le début : forme binaire.'], view: () => piece('petzold-anh114', 13, 20, { 17: 'B' }), caption: 'Mesure 16, la reprise ferme la partie A ; mesure 17, la partie B commence.' },
+      { title: 'Binaire arrondie', text: ['Dans le Menuet K. 2 de Mozart, la seconde partie finit en ramenant le début (mesure 17) : un retour, comme dans la forme ternaire.', 'On parle de forme binaire arrondie : deux parties, mais un air de A B A.'], view: () => piece('mozart-k2', 13, 20, { 17: 'A′' }), caption: 'Mesure 17 : le début revient.' },
+    ],
+    rondo: [
+      { title: 'Le rondo : un refrain, des couplets', text: ['A B A C A : un refrain revient entre des couplets différents. Le refrain reste dans la tonalité principale ; les couplets voyagent.'], view: () => formLesson(1, 'rondo'), caption: 'A revient mesures 9 et 17 ; le couplet C est en la mineur.' },
+      { title: 'La Lettre à Élise', text: ['Un rondo célèbre : le refrain, en la mineur, revient trois fois. Entre deux, un couplet lumineux en fa majeur, puis un couplet sombre sur une basse de la obstinée.'], view: () => piece('beethoven-elise', 25, 30, { 26: 'Couplet B' }), caption: 'Mesure 25 : la fin du refrain. Mesure 26 : le premier couplet, en fa majeur.' },
+      { title: 'La forme sonate', text: ['Trois temps. L’exposition présente deux thèmes : le premier à la tonique, le second à la dominante. Le développement les fait voyager. La réexposition les ramène, tous deux à la tonique.'], view: () => piece('clementi-36-1-1', 1, 4, { 1: 'Thème 1' }), caption: 'Clementi, Sonatine op. 36 n° 1 : le thème 1, en do majeur.' },
+      { title: 'Le thème 2, deux fois', text: ['Chez Clementi, le thème 2 arrive mesure 9, en sol majeur. Dans la réexposition (mesure 32), il revient une quinte plus bas : en do majeur, la tonique.'], view: () => piece('clementi-36-1-1', 32, 35, { 32: 'Thème 2' }), caption: 'Mesures 32 à 35 : le thème 2 de la mesure 9, transposé en do.' },
+    ],
+  };
+
+  /* ---------- Retrouver : exercices sur les pièces de la bibliothèque ---------- */
+  // Réponses en numéros de mesures affichés, contrôlées par les tests contre les notes et les annotations.
+  // pick : 1 (une mesure, corrigée aussitôt) ou 'n' (plusieurs, puis Valider) ; accept : mesures ni exigées
+  // ni fausses ; reveal : repères affichés après la réponse ; chords : chiffrage affiché après la réponse.
+  const PROC_CH = ['Répétition', 'Variation', 'Marche', 'Contraste'];
+  const CAD_CH = ['parfaite', 'demi', 'plagale', 'rompue'].map((t) => [t, CAD_LABEL[t]]);
+  const UPDOWN = [['up', 'Elle monte'], ['down', 'Elle descend']];
+  const FINDS = {
+    degres: [
+      { piece: 'burgmuller-1', from: 1, to: 8, prompt: 'Touche les mesures dont l’harmonie est V (sol, avec ou sans septième), puis valide.', pick: 'n', answer: [5, 8], accept: [7], explain: 'Mesure 5 : sol 7 (V7). Mesure 8 : sol (V), préparé mesure 7 par ré 7, la dominante de sol (V7/V).', chords: true },
+      { piece: 'chopin-28-7', from: 0, to: 8, prompt: 'Touche les mesures sur l’accord de I (la majeur), puis valide.', pick: 'n', answer: [3, 4, 7, 8], explain: 'Mesures 3–4 et 7–8 : la majeur, I. Les mesures 1–2 et 5–6 sont sur la dominante, mi.', chords: true },
+      { piece: 'burgmuller-1', from: 1, to: 4, prompt: 'Mesure 2 : la main droite arpège quel accord ?', choices: ['I', 'IV', 'V'], answer: 'IV', explain: 'Do, la, fa (et sol, note de passage) : l’accord de fa, IV de do majeur, sur la basse do tenue.', chords: true },
+      { piece: 'bach-846', from: 1, to: 4, prompt: 'Mesure 4 : quel accord ?', choices: ['I', 'IV', 'V'], answer: 'I', explain: 'Do, mi, sol : I. La mesure 3 était V7 : la phrase revient à la tonique.', chords: true },
+    ],
+    formes: [
+      { piece: 'bach-846', from: 4, to: 5, prompt: 'Mesure 5 : quel accord est arpégé ?', choices: ['I', 'ii', 'IV', 'V', 'vi'], answer: 'vi', explain: 'La, do, mi (do à la basse) : l’accord de la mineur, vi de do majeur.', chords: true },
+      { piece: 'bach-846', from: 10, to: 11, prompt: 'Mesure 11 : quel accord est arpégé ?', choices: ['I', 'ii', 'IV', 'V', 'vi'], answer: 'V', explain: 'Sol, si, ré : l’accord de sol, V de do majeur. Ici, l’arrivée d’une cadence en sol.', chords: true },
+      { piece: 'clementi-36-1-1', from: 9, to: 12, prompt: 'Mesures 9 à 12 : comment la main gauche joue-t-elle ses accords ?', choices: ['Plaqués', 'Arpégés de bas en haut', 'En basse d’Alberti'], answer: 'En basse d’Alberti', explain: 'Fa♯, ré, la, ré : grave, aigu, milieu, aigu, en croches. C’est la basse d’Alberti.' },
+      { piece: 'anh116', from: 1, to: 4, prompt: 'Mesures 2 et 4 : comment la main gauche joue-t-elle l’accord de sol ?', choices: ['Plaqué', 'Arpégé', 'En basse d’Alberti'], answer: 'Arpégé', explain: 'Sol, si, ré, sol, puis la redescente : les notes de l’accord l’une après l’autre. Il est arpégé.' },
+    ],
+    septieme: [
+      { piece: 'chopin-28-7', from: 0, to: 16, prompt: 'Touche les mesures sur l’accord de dominante avec septième (V7, ou V9), puis valide.', pick: 'n', answer: [1, 2, 5, 6, 9, 10, 14], accept: [12], explain: 'Mesures 1–2, 5–6, 9–10 et 14 : mi 7 ou mi 9, la dominante. Mesure 12, fa♯ 7 est la dominante de si (V7/ii) : une septième de dominante, mais d’une autre tonalité.', chords: true },
+      { piece: 'burgmuller-1', from: 9, to: 16, prompt: 'Touche les mesures en V7 (sol 7), puis valide.', pick: 'n', answer: [9, 11, 15], explain: 'Mesures 9, 11 et 15 : sol, si, ré, fa, la septième de dominante. Chaque fois, I suit.', chords: true },
+      { piece: 'bach-846', from: 1, to: 4, prompt: 'Mesure 3 : V ou V7 ?', choices: ['V : trois sons', 'V7 : quatre sons'], answer: 'V7 : quatre sons', explain: 'Si, ré, fa, sol : quatre notes différentes, l’accord de sol 7, renversé (si à la basse). C’est V7.', chords: true },
+    ],
+    parfaite: [
+      { piece: 'mozart-k2', from: 1, to: 8, prompt: 'Touche la mesure où la musique se pose : la cadence parfaite.', pick: 1, answer: [4], explain: 'Mesure 3 : l’accord de V (do), mesure 4 : I (fa), mélodie sur fa. La phrase se pose.' },
+      { piece: 'mozart-k2', from: 1, to: 8, prompt: 'Touche la demi-cadence : la mesure où la phrase s’arrête sur V.', pick: 1, answer: [8], explain: 'Mesure 8 : la phrase s’arrête sur l’accord de do, V de fa majeur. Une virgule : la reprise repart.' },
+      { piece: 'petzold-anh114', from: 1, to: 16, prompt: 'Touche la demi-cadence : la mesure où la phrase s’arrête sur V.', pick: 1, answer: [8], explain: 'Mesure 8 : la, sur l’accord de ré (V de sol). La phrase reste en suspens ; la suivante se pose sur sol, mesure 16.' },
+      { piece: 'schumann-68-1', from: 1, to: 12, prompt: 'Touche la mesure de la cadence parfaite.', pick: 1, answer: [12], explain: 'Mesure 12 : sol 7, puis do, mélodie sur do. Les mesures 4 et 8 s’arrêtaient sur V.' },
+    ],
+    cadences: [
+      { piece: 'mozart-k2', from: 17, to: 24, prompt: 'Touche la cadence rompue : V, puis vi au lieu de I.', pick: 1, answer: [20], explain: 'Mesure 19 : V (do). Mesure 20 : la mélodie va sur fa comme pour finir, mais la basse descend sur ré : vi, ré mineur. La phrase est relancée, et se pose vraiment mesure 24.' },
+      { piece: 'mozart-k2', from: 17, to: 24, prompt: 'Comment finit la phrase des mesures 21 à 24 ?', choices: CAD_CH, answer: 'parfaite', explain: 'Mesure 23 : V, mesure 24 : I, mélodie sur fa. Cette fois, la phrase se pose : cadence parfaite.' },
+      { piece: 'burgmuller-1', from: 17, to: 21, prompt: 'Mesures 18 et 19 : quel enchaînement ?', choices: ['V → I', 'IV → I', 'V → vi'], answer: 'IV → I', explain: 'Mesure 18 : fa, la♭, do sur la basse do tenue (iv, l’accord de fa mineur), puis do majeur : un balancement plagal, le « amen ».', chords: true },
+      { piece: 'chopin-28-20', from: 5, to: 8, prompt: 'Comment finit cette phrase, mesure 8 ?', choices: CAD_CH, answer: 'parfaite', explain: 'Mesure 8 : V7 (sol 7), puis i (do mineur) : cadence parfaite, en mineur.', chords: true },
+    ],
+    phrase: [
+      { piece: 'burgmuller-1', from: 9, to: 16, prompt: 'Touche la dernière mesure de chaque phrase, puis valide.', pick: 'n', answer: [10, 12, 16], explain: 'Mesures 10 et 12 : une note longue, mi, après sol 7 : deux courtes phrases de deux mesures. Puis une phrase de quatre mesures, qui se pose mesure 16.', reveal: { 9: 'Phrase 1', 11: 'Phrase 2', 13: 'Phrase 3' } },
+      { piece: 'chopin-28-7', from: 0, to: 8, prompt: 'Touche la dernière mesure de chaque phrase, puis valide.', pick: 'n', answer: [2, 4, 6, 8], explain: 'Quatre phrases de deux mesures : chacune finit sur une note longue (mesures 2, 4, 6, 8), et la suivante repart sur la levée.', reveal: { 1: 'Phrase 1', 3: 'Phrase 2', 5: 'Phrase 3', 7: 'Phrase 4' } },
+      { piece: 'mozart-k2', from: 1, to: 16, prompt: 'Touche la dernière mesure de chaque phrase, puis valide.', pick: 'n', answer: [4, 8, 12, 16], explain: 'Quatre phrases de quatre mesures : la carrure. Chacune finit sur une note longue (mesures 4, 8, 12, 16).', reveal: { 1: 'Phrase 1', 5: 'Phrase 2', 9: 'Phrase 3', 13: 'Phrase 4' } },
+      { piece: 'schumann-68-1', from: 1, to: 12, prompt: 'Touche la dernière mesure de chaque phrase, puis valide.', pick: 'n', answer: [4, 8, 12], explain: 'Trois phrases de quatre mesures. La mesure 8 s’arrête à peine : sur sol 7, elle enchaîne vers le retour du début, mesure 9.', reveal: { 1: 'Phrase 1', 5: 'Phrase 2', 9: 'Phrase 3' } },
+    ],
+    periode: [
+      { piece: 'petzold-anh114', from: 1, to: 16, prompt: 'Touche la mesure où la question s’arrête.', pick: 1, answer: [8], explain: 'Mesure 8 : la, une blanche pointée, sur l’accord de ré (V). La réponse repart mesure 9 et se pose sur sol, mesure 16.', reveal: { 1: 'Question', 9: 'Réponse' } },
+      { piece: 'petzold-anh114', from: 1, to: 16, prompt: 'La réponse (mesures 9 à 16) commence-t-elle comme la question ?', choices: [['par', 'Oui : même début'], ['con', 'Non : un autre début']], answer: 'par', explain: 'Mesures 9 à 14 : la même mélodie que 1 à 6. Seule la fin change : période parallèle.', reveal: { 1: 'Question', 9: 'Réponse' } },
+      { piece: 'anh116', from: 1, to: 16, prompt: 'Touche la mesure où la question s’arrête.', pick: 1, answer: [8], explain: 'Mesure 8 : la, sur ré (V) : demi-cadence. La réponse reprend le début (mesure 9) et se pose sur sol, mesure 16.', reveal: { 1: 'Question', 9: 'Réponse' } },
+      { piece: 'chopin-28-7', from: 0, to: 4, prompt: 'Une question, puis sa réponse : touche la mesure où la question s’arrête.', pick: 1, answer: [2], explain: 'Mesure 2 : si, sur mi 7 (V7) : la question reste en suspens. La réponse se pose sur la (I), mesures 3 et 4.', reveal: { 1: 'Question', 3: 'Réponse' } },
+    ],
+    repetition: [
+      { piece: 'burgmuller-1', from: 9, to: 12, prompt: 'Mesures 11 et 12, par rapport aux mesures 9 et 10 ?', choices: PROC_CH, answer: 'Répétition', explain: 'Exactement les mêmes notes, aux deux mains : une répétition.', reveal: { 9: 'Modèle', 11: 'Répétition' } },
+      { piece: 'chopin-28-7', from: 0, to: 12, prompt: 'Mesures 11 et 12, par rapport aux mesures 3 et 4 ?', choices: PROC_CH, answer: 'Variation', explain: 'Même rythme, même début (ré♯, mi), mais la mélodie monte jusqu’au do♯ aigu et l’harmonie change (fa♯ 7) : une variation.' },
+      { piece: 'chopin-28-20', from: 5, to: 12, prompt: 'Mesures 9 à 12, par rapport aux mesures 5 à 8 ?', choices: PROC_CH, answer: 'Répétition', explain: 'Les mêmes notes, jouées pianissimo : une répétition, comme un écho.', reveal: { 5: 'Modèle', 9: 'Répétition' } },
+      { piece: 'beethoven-elise', from: 17, to: 30, prompt: 'Le premier couplet commence mesure 26. Par rapport au refrain (mesures 17 à 23), c’est…', choices: PROC_CH, answer: 'Contraste', explain: 'Fa majeur au lieu de la mineur, des accords plaqués, un autre rythme : un contraste.', reveal: { 17: 'Refrain', 26: 'Couplet' } },
+      { piece: 'anh116', from: 1, to: 16, prompt: 'Les mesures 1 à 4 reviennent plus loin : touche la mesure où elles recommencent.', pick: 1, answer: [9], explain: 'Mesures 9 à 12 = mesures 1 à 4, note pour note.', reveal: { 1: 'Modèle', 9: 'Répétition' } },
+    ],
+    marche: [
+      { piece: 'mozart-k2', from: 9, to: 16, prompt: 'Les mesures 9 à 12 sont reprises plus bas : touche la mesure où commence la reprise.', pick: 1, answer: [13], explain: 'Mesures 13 à 16 : le même dessin, le même rythme, un degré plus bas. Une marche descendante.', reveal: { 9: 'Modèle', 13: 'Un degré plus bas' } },
+      { piece: 'mozart-k2', from: 9, to: 16, prompt: 'Cette marche monte-t-elle ou descend-elle ?', choices: UPDOWN, answer: 'down', explain: 'Do, mi♭, la (mesure 9) deviennent si♭, ré, sol (mesure 13) : un degré plus bas.', reveal: { 9: 'Modèle', 13: 'Un degré plus bas' } },
+      { piece: 'anh120', from: 5, to: 10, prompt: 'Le modèle : mesures 5 et 6. Touche la mesure où commence l’étape suivante.', pick: 1, answer: [7], explain: 'Mesures 7 et 8 : le dessin des mesures 5 et 6, un degré plus bas. Puis encore un degré plus bas, mesures 9 et 10.', reveal: { 5: 'Modèle', 7: '2e étape', 9: '3e étape' } },
+      { piece: 'anh120', from: 5, to: 10, prompt: 'Cette marche monte-t-elle ou descend-elle ?', choices: UPDOWN, answer: 'down', explain: 'Fa, mi, ré♯ (mesure 5), puis mi, ré, do♯ (mesure 7), puis ré, do, si (mesure 9) : elle descend d’un degré à chaque étape.', reveal: { 5: 'Modèle', 7: '2e étape', 9: '3e étape' } },
+    ],
+    modulation: [
+      { piece: 'petzold-anh114', from: 17, to: 24, prompt: 'Touche la première mesure où apparaît une note étrangère à l’armure.', pick: 1, answer: [20], explain: 'Mesure 20 : do♯, la sensible de ré. La phrase part en ré majeur, la tonalité de la dominante.' },
+      { piece: 'petzold-anh114', from: 17, to: 24, prompt: 'Dans quelle tonalité se pose cette phrase ?', choices: ['sol majeur', 'ré majeur', 'mi mineur', 'do majeur'], answer: 'ré majeur', explain: 'Do♯ (mesures 20 à 23), puis la fin sur ré : ré majeur, la dominante de sol.' },
+      { piece: 'anh116', from: 17, to: 24, prompt: 'Cette phrase quitte sol majeur. Pour quelle tonalité ?', choices: ['ré majeur', 'mi mineur', 'do majeur', 'si mineur'], answer: 'mi mineur', explain: 'Le ré♯ (mesure 17) est la sensible de mi, et la phrase se pose sur mi : mi mineur, la relative de sol majeur.' },
+      { piece: 'clementi-36-1-1', from: 1, to: 8, prompt: 'Touche la première mesure où apparaît une note étrangère à l’armure.', pick: 1, answer: [6], explain: 'Mesure 6, à la basse : fa♯, la sensible de sol. La musique quitte do majeur pour sol majeur, où arrive le thème 2.' },
+      { piece: 'petzold-anh115', from: 9, to: 16, prompt: 'Dans quelle tonalité se pose cette phrase ?', choices: ['sol mineur', 'si♭ majeur', 'ré majeur', 'mi♭ majeur'], answer: 'si♭ majeur', explain: 'Fa 7 (mesure 14), puis si♭ : la phrase se pose en si♭ majeur, le relatif majeur de sol mineur. Même armure, autre tonique.' },
+    ],
+    binaire: [
+      { piece: 'petzold-anh114', from: 1, to: 32, prompt: 'Quelle est la forme de ce menuet ?', choices: [['binaire', 'Binaire : A B'], ['ternaire', 'Ternaire : A B A']], answer: 'binaire', explain: 'Deux parties reprises (1 à 16, 17 à 32). La seconde ne ramène pas le début : forme binaire.', reveal: { 1: 'A', 17: 'B' } },
+      { piece: 'petzold-anh114', from: 13, to: 20, prompt: 'Touche la première mesure de la seconde partie.', pick: 1, answer: [17], explain: 'Mesure 16, le signe de reprise ferme la partie A. La partie B commence mesure 17, avec son propre signe de reprise.', reveal: { 17: 'B' } },
+      { piece: 'anh116', from: 17, to: 40, prompt: 'La seconde partie finit en ramenant le début du menuet : touche la mesure où il revient.', pick: 1, answer: [33], explain: 'Mesure 33 : les quatre premières mesures reviennent note pour note. Forme binaire arrondie.', reveal: { 17: 'B', 33: 'A′' } },
+      { piece: 'schumann-68-1', from: 1, to: 12, prompt: 'Quelle est la forme de ces douze mesures ?', choices: [['binaire', 'Binaire : A B'], ['ternaire', 'Ternaire : A B A']], answer: 'ternaire', explain: 'A (mesures 1 à 4), B (5 à 8), puis le début revient mesure 9 : A B A′, une forme ternaire en miniature.', reveal: { 1: 'A', 5: 'B', 9: 'A′' } },
+    ],
+    rondo: [
+      { piece: 'beethoven-elise', from: 0, to: 106, prompt: 'Après chaque couplet, le refrain revient. Touche le début de chaque retour, puis valide.', pick: 'n', answer: [41, 85], accept: [17, 55, 99, 40, 84], explain: 'Le refrain revient mesure 41, après le couplet en fa majeur, et mesure 85, après le couplet sombre. Son début revient aussi à l’intérieur du refrain (17, 55, 99) : le refrain a sa propre forme, a b a.', reveal: { 1: 'A', 26: 'B', 41: 'A', 63: 'C', 85: 'A' } },
+      { piece: 'beethoven-elise', from: 0, to: 106, prompt: 'Combien de couplets différents séparent les retours du refrain ?', choices: [['1', 'Un'], ['2', 'Deux'], ['3', 'Trois']], answer: '2', explain: 'Deux : B en fa majeur (mesures 26 à 40) et C, sur une basse de la obstinée (63 à 84). A B A C A : un rondo.', reveal: { 1: 'A', 26: 'B', 41: 'A', 63: 'C', 85: 'A' } },
+      { piece: 'clementi-36-1-1', from: 1, to: 38, prompt: 'Touche le début de la réexposition : le thème 1 revient.', pick: 1, answer: [24], explain: 'Mesure 24 : le thème 1 revient, en do majeur, une octave plus bas. Avant, le développement (16 à 23) passait par do mineur.', reveal: { 1: 'Exposition', 16: 'Développement', 24: 'Réexposition' } },
+      { piece: 'clementi-36-1-1', from: 1, to: 38, prompt: 'Le thème 2 commence mesure 9. Touche la mesure où il revient dans la réexposition.', pick: 1, answer: [32], explain: 'Mesure 32 : le thème 2, une quinte plus bas qu’à la mesure 9 : en do majeur, la tonique.', reveal: { 9: 'Thème 2', 32: 'Thème 2' } },
+    ],
+  };
+  Object.assign(LESSONS, LESSONS2);
+
+  return { STEP, key, keyOn, degree, chord, phrase, rawPiece, nm, nmIn, pcOf, sigNotes, sigAlt, STAGES, NOTIONS, LESSONS, FINDS, CAD_LABEL, FORM_LABEL, armureWhy, armureChoices, placeAnalysis, checkPlaced, realize, TUNES };
 })();
 
 
@@ -6220,7 +7216,7 @@ const App = (() => {
     draft: null,
     repertoire: { pieces: {}, custom: [], last: null, filter: 'all' },
     ink: {}, // annotations manuscrites : { idPièce: { strokes: [...] } }
-    learn: { n: {}, last: null }, // Comprendre : { n: { idNotion: { seen, rec, play } }, last }
+    learn: { n: {}, last: null, an: {} }, // Comprendre : { n: { idNotion: { seen, rec, play, find } }, last, an: { idPièce: { at, ok, of, best } } }
   };
   const KEYS = ['settings', 'program', 'sessions', 'diagnostics', 'stats', 'done', 'meta', 'draft', 'repertoire', 'ink', 'learn'];
   /** Rappel posé par l'écran d'une pièce ouverte, pour redessiner l'encre reçue d'un autre appareil. */
@@ -6284,7 +7280,10 @@ const App = (() => {
     if (k === 'repertoire') return { pieces: {}, custom: [], last: null, filter: 'all', ...(v && typeof v === 'object' ? v : {}) };
     if (['sessions', 'diagnostics', 'done'].includes(k)) return Array.isArray(v) ? v : [];
     if (k === 'ink') return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
-    if (k === 'learn') return v && typeof v === 'object' && !Array.isArray(v) ? { n: v.n && typeof v.n === 'object' ? v.n : {}, last: v.last || null } : { n: {}, last: null };
+    if (k === 'learn') {
+      const obj = (x) => x && typeof x === 'object' && !Array.isArray(x);
+      return obj(v) ? { n: obj(v.n) ? v.n : {}, last: v.last || null, an: obj(v.an) ? v.an : {} } : { n: {}, last: null, an: {} };
+    }
     return v;
   }
   async function load() {
@@ -6451,7 +7450,7 @@ const App = (() => {
   }
   function render() {
     $$('#rail [data-nav]').forEach((b) => {
-      const on = b.dataset.nav === view || (view === 'diagrun' && b.dataset.nav === 'diag') || (view === 'piece' && b.dataset.nav === 'rep') || (view === 'notion' && b.dataset.nav === 'learn');
+      const on = b.dataset.nav === view || (view === 'diagrun' && b.dataset.nav === 'diag') || (view === 'piece' && b.dataset.nav === 'rep') || ((view === 'notion' || view === 'analyse') && b.dataset.nav === 'learn');
       b.classList.toggle('on', on);
       if (on) b.setAttribute('aria-current', 'page');
       else b.removeAttribute('aria-current');
@@ -8250,7 +9249,8 @@ const App = (() => {
         })
         .join('');
       const sum = `${form.distinct} mesure${form.distinct > 1 ? 's' : ''} différente${form.distinct > 1 ? 's' : ''} sur ${form.total}${chips ? '' : ' : aucun passage ne revient tel quel'}`;
-      el.innerHTML = `<span class="lab">Forme</span>${chips ? `<div class="fchips">${chips}</div>` : ''}<span class="muted rp-form-sum">${sum}</span>`;
+      const an = STRUCTURES[it.id] ? `<button type="button" class="btn secondary sm rp-analyse" data-act="analyse" ${busy ? 'disabled' : ''} title="Analyse guidée : tonalité, ce qui revient, phrases, cadences, forme">${icon('bulb', 18)}<span>Analyser</span></button>` : '';
+      el.innerHTML = `<span class="lab">Forme</span>${chips ? `<div class="fchips">${chips}</div>` : ''}<span class="muted rp-form-sum">${sum}</span>${an}`;
     }
     const frList = (xs) => (xs.length > 1 ? xs.slice(0, -1).join(', ') + ' et ' + xs[xs.length - 1] : String(xs[0]));
     /** Sélectionne une apparition d'un passage (la suivante si ce passage est déjà sélectionné). */
@@ -8326,7 +9326,7 @@ const App = (() => {
         a.innerHTML = `<button type="button" class="btn primary big" data-act="go">${icon(st.mode === 'listen' ? 'play' : st.mode === 'tempo' ? 'metronome' : 'play', 22)}<span>${st.result ? (st.mode === 'listen' ? 'Réécouter' : 'Recommencer') : lab}</span></button>${st.result && st.to < nB - 1 ? `<button type="button" class="btn secondary" data-act="next">${icon('arrow', 20)}<span>Passage suivant</span></button>` : ''}${st.mode !== 'listen' ? `<button type="button" class="btn ghost" data-act="listen">${icon('play', 18)}<span>Écouter</span></button>` : ''}`;
       }
       $('#rp-tempo-f', main).hidden = st.mode === 'wait';
-      $$('.rp-opts .chip, .rp-opts .st-btn, .rp-opts input, .rp-opts [data-act], #rp-form .fchip', main).forEach((b) => (b.disabled = busy));
+      $$('.rp-opts .chip, .rp-opts .st-btn, .rp-opts input, .rp-opts [data-act], #rp-form .fchip, #rp-form [data-act]', main).forEach((b) => (b.disabled = busy));
       if (!busy) $('#rp-inkshow', main).disabled = !inkLive().length;
       $('.ink-fab', main).classList.toggle('dim', st.phase === 'wait' || st.phase === 'play' || st.phase === 'listen');
       Sync.onView(); // fin d'exercice : les envois en attente peuvent partir
@@ -9210,6 +10210,7 @@ const App = (() => {
         Kbd.toggle();
       } else if (act === 'info') pieceInfo(it, () => go('piece', { id: it.id }));
       else if (act === 'ink') inkMode(st.phase !== 'ink');
+      else if (act === 'analyse') go('analyse', { id: it.id, from: 'piece' });
       else if (act === 'ink-done') inkMode(false);
       else if (act === 'notes') pieceNotes(it, { from: st.from, to: st.to, off, nB, onChange: drawMap, onSelect: (a, b) => { setRange(a, b); scrollToBar(a, true); } });
       else if (act === 'all') setRange(0, nB - 1);
@@ -9789,9 +10790,10 @@ const App = (() => {
     active = { destroy: () => child && child.destroy && child.destroy() };
   }
 
-  /* ---------- 5.35 Comprendre : tonalité, accords, cadences ---------- */
+  /* ---------- 5.35 Comprendre : six étapes, de la tonalité aux formes ---------- */
   // Chaque notion : Voir (leçon courte), Reconnaître (8 questions, 7 pour valider),
-  // Jouer (4 consignes au clavier, 3 réussies du premier coup et sans indice pour valider).
+  // Jouer (4 consignes au clavier, 3 réussies du premier coup et sans indice pour valider),
+  // Retrouver (4 exercices sur les pièces de la bibliothèque, 3 réussis pour valider).
   const TH = Theory;
   const REC_N = 8;
   const REC_OK = 7;
@@ -9802,14 +10804,27 @@ const App = (() => {
     const o = S.learn.n[id] || {};
     const rec = o.rec || {};
     const play = o.play || {};
-    const s = { seen: !!o.seen, rec: (rec.best || 0) >= REC_OK, play: (play.best || 0) >= PLAY_OK, recBest: rec.best || 0, playBest: play.best || 0, recRuns: (rec.runs || []).length, playRuns: (play.runs || []).length };
-    s.done = s.seen && s.rec && s.play;
-    s.started = s.seen || s.recRuns > 0 || s.playRuns > 0;
+    const find = o.find || {};
+    const s = {
+      seen: !!o.seen,
+      rec: (rec.best || 0) >= REC_OK,
+      play: (play.best || 0) >= PLAY_OK,
+      find: !!find.done,
+      recBest: rec.best || 0,
+      playBest: play.best || 0,
+      findBest: find.best || 0,
+      findOf: find.of || FIND_N,
+      recRuns: (rec.runs || []).length,
+      playRuns: (play.runs || []).length,
+      findRuns: (find.runs || []).length,
+    };
+    s.done = s.seen && s.rec && s.play && s.find;
+    s.started = s.seen || s.recRuns > 0 || s.playRuns > 0 || s.findRuns > 0;
     return s;
   }
   const nextNotion = () => TH.NOTIONS.find((n) => !notionStatus(n.id).done) || null;
 
-  /** Extrait d'une pièce de la bibliothèque, mesures from → to (numéros affichés), avec son chiffrage. */
+  /** Extrait d'une pièce de la bibliothèque, mesures from → to (numéros affichés), avec son chiffrage et ses reprises. */
   function excerptOf(it, from, to) {
     const full = pieceOf(it);
     let i0 = full.bars.findIndex((b) => b.n === from);
@@ -9828,7 +10843,7 @@ const App = (() => {
       }
     }
     const bars = full.bars.slice(i0, i1 + 1).map((b, k) => {
-      const x = { ...b, rs: false, re: false, vo: null };
+      const x = { ...b };
       if (k === 0) {
         delete x.fifths;
         delete x.meter;
@@ -9848,9 +10863,11 @@ const App = (() => {
   }
   /**
    * Dessine un exemple dans el : armure seule ('sig'), phrase générée ('score'), extrait d'une pièce ('piece').
-   * chords : afficher le chiffrage. Retourne de quoi l'écouter ({ piece, tempoQ }) ou null.
+   * chords : afficher le chiffrage ; marks : repères au-dessus des mesures ({ mesure: texte }, mesures
+   * comptées depuis 0 pour un exemple généré, numéros affichés pour un extrait), sinon ceux de la vue.
+   * Retourne de quoi l'écouter et y toucher des mesures ({ piece, tempoQ, layout, keyOf }) ou null.
    */
-  function drawExample(el, view, { chords = true } = {}) {
+  function drawExample(el, view, { chords = true, marks = null } = {}) {
     if (!el || !view) return null;
     const avail = Math.max(260, ((el.parentElement || el).clientWidth || 700) - 44);
     if (view.type === 'sig') {
@@ -9876,16 +10893,169 @@ const App = (() => {
       ex = { piece, byBar, tempoQ: 100, title: 'Exemple' };
     }
     const p = ex.piece;
+    const keyOf = (bi) => (view.type === 'piece' ? p.bars[bi].n : bi);
+    // repères : une couleur par texte (les retours de A gardent la couleur de A)
+    const mk = marks || view.marks || null;
+    const col = new Map();
+    const markOf = mk
+      ? (bi) => {
+          const t = mk[keyOf(bi)];
+          if (!t) return null;
+          if (!col.has(t)) col.set(t, (col.size % 6) + 1);
+          return { text: t, c: col.get(t), fo: '' };
+        }
+      : null;
     // largeur selon la densité : une mesure arpégée demande plus de place qu'un accord plaqué
     const perBar = (b) => (view.type === 'piece' ? 300 : Math.max(190, 70 + 32 * new Set(b.staves.flat().map((e) => e.t)).size));
     const width = Math.min(avail, 150 + p.bars.reduce((a, b) => a + perBar(b), 0));
-    const draw = (S) => N.pieceScore({ staves: p.staves, bars: p.bars, fifths: p.fifths, meter: p.meter, sym: p.sym, S, width, ariaLabel: esc(ex.title), chords: chords && ex.byBar.size ? (bi) => ex.byBar.get(bi) : null });
-    let sz = sizes().piece;
+    const draw = (S) => N.pieceScore({ staves: p.staves, bars: p.bars, fifths: p.fifths, meter: p.meter, sym: p.sym, S, width, ariaLabel: esc(ex.title), marks: markOf, chords: chords && ex.byBar.size ? (bi) => ex.byBar.get(bi) : null });
+    // sur un écran étroit, gravure plus petite : deux mesures par ligne plutôt qu'une
+    let sz = avail < 560 ? Math.max(8, sizes().piece - 3) : sizes().piece;
     let lay = draw(sz);
     // une phrase générée de quatre mesures tient sur une ligne quand l'écran le permet : gravure resserrée d'un ou deux crans
     while (view.type === 'score' && lay.systems.length > 1 && p.bars.length <= 4 && avail >= 600 && sz > sizes().piece - 2) lay = draw(--sz);
     el.innerHTML = lay.svg;
-    return { piece: p, tempoQ: ex.tempoQ };
+    return { piece: p, tempoQ: ex.tempoQ, layout: lay, keyOf };
+  }
+  /** Pastilles de résultats d'une série (juste, faux, à venir). */
+  const marksHTML = (r, total) => {
+    const l = r.marks.map((m) => `<li class="${m ? 'ok' : 'ko'}">${icon(m ? 'check' : 'close', 16)}</li>`);
+    while (l.length < total) l.push('<li></li>');
+    return `<ol class="marks" aria-label="Résultats de la série">${l.join('')}</ol>`;
+  };
+  const normChoices = (cs) => (cs || []).map((c) => (typeof c === 'string' ? { id: c, label: c } : Array.isArray(c) ? { id: String(c[0]), label: c[1] } : c));
+  const shuffled = (rng, xs) => xs.map((x) => [rng(), x]).sort((a, z) => a[0] - z[0]).map((x) => x[1]);
+  /**
+   * Correction d'une sélection de mesures. answer : mesures attendues, ou groupes de variantes (la
+   * première est la réponse type) ; accept : mesures admises sans être exigées.
+   * Retourne { ok, cls } : la classe de chaque mesure à colorer (ok, acc, bad, miss).
+   */
+  function gradePick(sel, answer, accept = []) {
+    const groups = answer.map((a) => (Array.isArray(a) ? a : [a]));
+    const allowed = new Set([...groups.flat(), ...accept]);
+    const cls = new Map();
+    let ok = true;
+    for (const g of groups) {
+      const hit = g.filter((b) => sel.has(b));
+      if (hit.length) hit.forEach((b) => cls.set(b, 'ok'));
+      else {
+        cls.set(g[0], 'miss');
+        ok = false;
+      }
+    }
+    sel.forEach((b) => {
+      if (!allowed.has(b)) {
+        cls.set(b, 'bad');
+        ok = false;
+      } else if (!cls.has(b)) cls.set(b, 'acc');
+    });
+    return { ok, cls };
+  }
+  /** Colore les mesures d'un exemple dessiné : clé de mesure → classe. */
+  function barCls(el, shown, cls) {
+    if (!el || !shown || !shown.keyOf) return;
+    $$('.bar-hl', el).forEach((r) => {
+      r.classList.remove('pk', 'ok', 'acc', 'bad', 'miss');
+      const c = cls.get(shown.keyOf(+r.dataset.bar));
+      if (c) r.classList.add(c);
+    });
+  }
+  /** La mesure touchée sur un exemple dessiné (sa clé), ou null. */
+  function barAt(el, shown, e) {
+    const svg = el && $('svg', el);
+    if (!svg || !shown || !shown.layout) return null;
+    const r = svg.getBoundingClientRect();
+    const x = ((e.clientX - r.left) * shown.layout.width) / r.width;
+    const y = ((e.clientY - r.top) * shown.layout.height) / r.height;
+    const bi = shown.layout.bars.findIndex((b) => b && x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h);
+    return bi >= 0 ? shown.keyOf(bi) : null;
+  }
+  /**
+   * Une question (Reconnaître, Retrouver, Analyser) : exemple, choix ou mesures à toucher, correction.
+   * q : { prompt, view, choices, answer, alt (autres réponses justes), pick (1 | 'n'), accept, reveal,
+   * chords, explain, piece/from/to/hideTitle (extrait d'une pièce), where (ligne de source, à la place) }.
+   * o : { head (HTML au-dessus), next (bouton suivant), onAnswer(ok) }.
+   * Retourne { shown, click(e) } : click prend les clics de l'écran qui la concernent (true si pris).
+   */
+  function askQ(host, q, o) {
+    const sel = new Set();
+    let done = false;
+    let shown = null;
+    const it = q.piece ? library().find((x) => x.id === q.piece) : null;
+    const span = q.from == null ? '' : q.from === 0 ? ` · levée et mesures 1 à ${q.to}` : ` · mesures ${q.from} à ${q.to}`;
+    const where = q.where != null ? q.where : it ? (q.hideTitle ? esc(it.composer) : `${esc(it.title)} · ${esc(it.composer)}${span}`) : '';
+    const canListen = q.view && q.view.type !== 'sig' && (q.listen || q.view.type === 'piece');
+    const choices = q.choices ? normChoices(q.choices) : null;
+    host.innerHTML = `<div class="lr-q">
+      ${o.head || ''}
+      ${where ? `<p class="lr-src">${where}</p>` : ''}
+      <p class="lr-prompt">${q.prompt}</p>
+      ${q.view ? `<div class="paper lr-paper${q.pick ? ' pickable' : ''}" id="lr-view"></div>` : ''}
+      ${q.pick ? `<p class="muted lr-pickhint">${q.pick === 1 ? 'Touche la mesure sur la partition.' : 'Touche les mesures sur la partition (un second toucher retire la mesure), puis valide.'}</p>` : ''}
+      ${canListen || q.pick === 'n' ? `<div class="actions left">${q.pick === 'n' ? `<button type="button" class="btn primary" data-act="q:check" disabled>${icon('check', 20)}<span>Valider</span></button>` : ''}${canListen ? `<button type="button" class="btn secondary" data-act="listen">${icon('listen', 20)}<span>Écouter</span></button>` : ''}</div>` : ''}
+      ${choices ? `<div class="lr-choices">${choices.map((c) => `<button type="button" class="lr-choice" data-choice="${esc(c.id)}">${esc(c.label)}</button>`).join('')}</div>` : ''}
+      <div id="lr-after" aria-live="polite"></div></div>`;
+    const view = $('#lr-view', host);
+    shown = q.view ? drawExample(view, q.view, { chords: false }) : null;
+    const isRight = (id) => id === q.answer || (q.alt || []).includes(id);
+    function finish(ok, cls, choiceId) {
+      done = true;
+      $$('.lr-choice', host).forEach((b) => {
+        b.disabled = true;
+        if (isRight(b.dataset.choice)) b.classList.add('ok');
+        else if (b.dataset.choice === choiceId) b.classList.add('bad');
+      });
+      // la réponse donnée : repères, chiffrage, mesures corrigées
+      if (view && (q.reveal || q.chords || (q.view && q.view.labels))) shown = drawExample(view, q.view, { chords: !!(q.chords || q.view.labels), marks: q.reveal || null });
+      if (view) {
+        view.classList.remove('pickable');
+        if (cls) barCls(view, shown, cls);
+      }
+      $$('[data-act="q:check"], .lr-pickhint', host).forEach((x) => x.remove());
+      // sélection juste mais incomplète : des mesures trouvées, aucune de trop
+      const part = !ok && cls && [...cls.values()].includes('ok') && ![...cls.values()].includes('bad');
+      $('#lr-after', host).innerHTML = `<p class="lr-explain${ok ? '' : ' bad'}"><b>${ok ? 'Juste.' : part ? 'Incomplet.' : 'Non.'}</b> ${q.explain}</p><div class="actions"><button type="button" class="btn primary" data-act="q:next"><span>${o.next}</span>${icon('arrow', 20)}</button></div>`;
+      o.onAnswer(ok);
+    }
+    return {
+      get shown() {
+        return shown;
+      },
+      get done() {
+        return done;
+      },
+      click(e) {
+        if (done) return false;
+        const ch = e.target.closest('[data-choice]');
+        if (ch && choices) {
+          finish(isRight(ch.dataset.choice), null, ch.dataset.choice);
+          return true;
+        }
+        if (e.target.closest('[data-act="q:check"]')) {
+          if (sel.size) {
+            const g = gradePick(sel, q.answer, q.accept || []);
+            finish(g.ok, g.cls);
+          }
+          return true;
+        }
+        if (q.pick && view && e.target.closest('#lr-view')) {
+          const k = barAt(view, shown, e);
+          if (k == null) return true;
+          if (q.pick === 1) {
+            const g = gradePick(new Set([k]), q.answer, q.accept || []);
+            finish(g.ok, g.cls);
+            return true;
+          }
+          if (sel.has(k)) sel.delete(k);
+          else sel.add(k);
+          barCls(view, shown, new Map([...sel].map((b) => [b, 'pk'])));
+          const btn = $('[data-act="q:check"]', host);
+          if (btn) btn.disabled = !sel.size;
+          return true;
+        }
+        return false;
+      },
+    };
   }
   /** Note jouée vers la sortie MIDI si elle est active, sinon au synthé intégré. */
   function sendNote(midi, at, durSec) {
@@ -9934,6 +11104,85 @@ const App = (() => {
     return { play, stop };
   }
 
+  /* Retrouver : la notion dans les pièces de la bibliothèque. */
+  const FIND_N = 4;
+  const findOK = (of) => Math.max(1, of - 1);
+  const KEY_IN_TITLE = /en (do|ré|mi|fa|sol|la|si)( dièse| bémol)? (majeur|mineur)/i;
+  const pcOfMidi = (m) => ((m % 12) + 12) % 12;
+  /** Tonalité annoncée par le titre (« Menuet en sol mineur ») : { tonic: 'sol', mode } ou null. */
+  function titleKey(title) {
+    const m = KEY_IN_TITLE.exec(title || '');
+    if (!m) return null;
+    return { tonic: m[1].toLowerCase() + (m[2] ? (/dièse/i.test(m[2]) ? '♯' : '♭') : ''), mode: m[3].toLowerCase() === 'majeur' ? 'maj' : 'min' };
+  }
+  /** Pourquoi une pièce finit dans la tonalité k plutôt que dans son relatif : la basse finale, la sensible du mineur. */
+  function keyWhy(p, k) {
+    const kM = TH.key(k.fifths, 'maj');
+    const km = TH.key(k.fifths, 'min');
+    const lead = TH.degree(km, 6, 4);
+    const seen = p.bars.slice(-4).some((b) => b.staves.some((evs) => evs.some((e) => !e.rest && e.notes.some((n) => pcOfMidi(n.midi) === TH.pcOf(lead)))));
+    if (k.mode === 'maj') return `La basse finit sur ${TH.nm(kM.tonic)}, la tonique de ${kM.name}${seen ? '' : `, et aucun ${TH.nm(lead)} (la sensible de ${km.name}) n’apparaît`}.`;
+    return `La basse finit sur ${TH.nm(km.tonic)}${seen ? `, et le ${TH.nmIn(lead, k.fifths)}, absent de l’armure, est la sensible de ${km.name}` : `, la tonique de ${km.name}`}.`;
+  }
+  /** Note la plus grave au dernier temps joué d'une mesure. */
+  function lastBass(b) {
+    const evs = b.staves.flat().filter((e) => !e.rest && e.notes.length);
+    if (!evs.length) return null;
+    const tl = Math.max(...evs.map((e) => e.t));
+    const ns = evs.filter((e) => e.t <= tl + 1e-6 && e.t + e.d > tl - 1e-6).flatMap((e) => e.notes);
+    return ns.reduce((a, x) => (!a || x.midi < a.midi ? x : a), null);
+  }
+  /**
+   * Exercices d'une série de Retrouver : ceux de Theory.FINDS, ou, pour l'armure et le mode,
+   * tirés de la bibliothèque (début d'une pièce ; fin d'une pièce dont le titre donne la tonalité).
+   */
+  function findItems(nid, rng) {
+    const fixed = TH.FINDS[nid];
+    if (fixed) return shuffled(rng, fixed).slice(0, FIND_N);
+    const lib = library().filter((it) => it.src === 'lib');
+    const easy = (xs) => {
+      const e = xs.filter((it) => it.lvl <= 3);
+      return e.length >= FIND_N ? e : xs;
+    };
+    const out = [];
+    if (nid === 'armure') {
+      const used = new Set();
+      for (const it of shuffled(rng, easy(lib))) {
+        if (used.has(it.fifths) || Math.abs(it.fifths) > 6) continue;
+        const p = pieceOf(it);
+        if (!p.bars.length) continue;
+        used.add(it.fifths);
+        const k = TH.key(it.fifths);
+        const tk = titleKey(it.title);
+        const also = tk ? (tk.mode === 'min' ? ` Cette pièce est en ${TH.key(it.fifths, 'min').name}, la relative mineure : même armure.` : ' C’est bien la tonalité de cette pièce.') : '';
+        out.push({ piece: it.id, from: p.bars[0].n, to: p.bars[Math.min(1, p.bars.length - 1)].n, prompt: 'Quelle tonalité majeure annonce l’armure de cette pièce ?', choices: TH.armureChoices(rng, it.fifths), answer: k.name, explain: TH.armureWhy(it.fifths) + also });
+        if (out.length >= FIND_N) break;
+      }
+      return out;
+    }
+    if (nid === 'relatif') {
+      const used = new Set();
+      for (const it of shuffled(rng, easy(lib.filter((x) => titleKey(x.title))))) {
+        const tk = titleKey(it.title);
+        if (used.has(tk.mode + it.fifths)) continue;
+        const p = pieceOf(it);
+        const endF = p.bars.reduce((f, b) => (b.fifths != null ? b.fifths : f), p.fifths);
+        const k = TH.key(p.fifths, tk.mode);
+        const last = p.bars[p.bars.length - 1];
+        const low = last && lastBass(last);
+        // le titre, l'armure et la basse finale doivent dire la même chose
+        if (endF !== p.fifths || TH.nm(k.tonic) !== tk.tonic || !low || pcOfMidi(low.midi) !== TH.pcOf(k.tonic)) continue;
+        used.add(tk.mode + it.fifths);
+        const tail = p.bars.slice(-4);
+        const explain = `${keyWhy(p, k)} La pièce s’intitule ${esc(it.title)}${it.work ? ` (${esc(it.work)})` : ''}.`;
+        out.push({ piece: it.id, hideTitle: true, from: tail[0].n, to: last.n, prompt: 'Majeur ou mineur : dans quelle tonalité cette pièce se termine-t-elle ?', choices: shuffled(rng, [TH.key(p.fifths, 'maj').name, TH.key(p.fifths, 'min').name]), answer: k.name, explain });
+        if (out.length >= FIND_N) break;
+      }
+      return out;
+    }
+    return out;
+  }
+
   function screenLearn(main) {
     const stat = Object.fromEntries(TH.NOTIONS.map((n) => [n.id, notionStatus(n.id)]));
     const done = TH.NOTIONS.filter((n) => stat[n.id].done).length;
@@ -9944,25 +11193,34 @@ const App = (() => {
         ['Voir', s.seen, ''],
         ['Reconnaître', s.rec, s.recRuns ? ` ${s.recBest}/${REC_N}` : ''],
         ['Jouer', s.play, s.playRuns ? ` ${s.playBest}/${PLAY_N}` : ''],
+        ['Retrouver', s.find, s.findRuns ? ` ${s.findBest}/${s.findOf}` : ''],
       ]
         .map(([l, ok, x]) => `<span class="lr-step${ok ? ' ok' : ''}">${ok ? icon('check', 12) : ''}${l}${ok ? '' : x}</span>`)
         .join('');
     const card = (n) => `<button type="button" class="lr-card" data-notion="${n.id}"><span class="lr-t">${n.title}</span><span class="lr-s">${n.sub}</span><span class="lr-steps">${pills(stat[n.id])}</span></button>`;
-    const pieces = Object.keys(ANALYSES)
-      .map((id) => library().find((x) => x.id === id))
-      .filter(Boolean);
+    // pièces analysées (structure) ou chiffrées (accords)
+    const ids = [...new Set([...Object.keys(STRUCTURES), ...Object.keys(ANALYSES)])];
+    const pieces = ids.map((id) => library().find((x) => x.id === id)).filter(Boolean);
+    const anOf = (id) => (S.learn.an || {})[id];
+    const pcard = (it) => {
+      const a = anOf(it.id);
+      const tags = [STRUCTURES[it.id] && (a ? `<span class="lr-step ok">${icon('check', 12)}Analysée${a.best != null ? ` · ${a.best}/${a.of}` : ''}</span>` : '<span class="lr-step">Analyse guidée</span>'), ANALYSES[it.id] && '<span class="lr-step">Accords</span>'].filter(Boolean).join('');
+      return `<div class="lr-pc"><span class="lr-t">${esc(it.title)}</span><span class="lr-s">${esc(it.composer)}</span><span class="lr-tags">${tags}</span><div class="actions left">${STRUCTURES[it.id] ? `<button type="button" class="btn secondary sm" data-analyse="${it.id}">${icon('bulb', 18)}<span>${a ? 'Refaire l’analyse' : 'Analyser'}</span></button>` : ''}<button type="button" class="btn ghost sm" data-open="${it.id}">${icon('score', 18)}<span>Ouvrir</span></button></div></div>`;
+    };
     const head = cont
       ? banner('accent', `<b>${stat[cont.id].started ? 'Reprendre' : done ? 'Notion suivante' : 'Pour commencer'} :</b> ${cont.title}. ${cont.sub}.`, `<button type="button" class="btn primary" data-notion="${cont.id}"><span>${stat[cont.id].started ? 'Reprendre' : 'Commencer'}</span>${icon('arrow', 20)}</button>`)
-      : banner('accent', '<b>Les trois étapes sont acquises.</b> Les séries restent ouvertes pour entretenir les notions, au niveau 2 de préférence.');
+      : banner('accent', `<b>Les ${TH.STAGES.length} étapes sont acquises.</b> Les séries restent ouvertes pour entretenir les notions, et l’analyse guidée t’attend dans tes pièces.`);
     main.innerHTML = `<div class="page">
-      <header class="page-head"><p class="eyebrow">Comprendre · ${done} / ${TH.NOTIONS.length} notions acquises</p><h1 class="display">Comment la musique est construite</h1><p class="sub">La tonalité, les accords, puis la ponctuation des phrases. Chaque notion se travaille en trois temps : une courte leçon, des questions, puis au clavier.</p></header>
+      <header class="page-head"><p class="eyebrow">Comprendre · ${done} / ${TH.NOTIONS.length} notions acquises</p><h1 class="display">Comment la musique est construite</h1><p class="sub">La tonalité, les accords et la ponctuation des phrases, puis la construction d’ensemble : phrases, procédés, formes. Chaque notion se travaille en quatre temps : une courte leçon, des questions, le clavier, puis tes pièces.</p></header>
       ${head}
       <div class="lr-stages">${TH.STAGES.map((sg) => `<section class="card"><div class="lr-st-head"><span class="lr-st-n">${sg.n}</span><div><h2 class="h2">${sg.title}</h2><p class="muted">${sg.sub}</p></div></div><div class="lr-notions">${TH.NOTIONS.filter((n) => n.stage === sg.n).map(card).join('')}</div></section>`).join('')}</div>
-      ${pieces.length ? `<section class="card"><div class="card-head"><h2 class="h2">Dans tes pièces</h2></div><p class="muted">Ces pièces de la bibliothèque sont chiffrées : sous la partition, chaque accord porte son degré et son nom. L’interrupteur « Accords » de l’écran de la pièce les affiche ou les masque.</p><div class="lr-pieces">${pieces.map((it) => `<button type="button" class="lr-piece" data-open="${it.id}"><span class="lr-t">${esc(it.title)}</span><span class="lr-s">${esc(it.composer)}</span></button>`).join('')}</div></section>` : ''}
+      ${pieces.length ? `<section class="card"><div class="card-head"><h2 class="h2">Dans tes pièces</h2></div><p class="muted">L’analyse guidée parcourt une pièce en cinq temps : la tonalité, ce qui revient, les phrases, les cadences, la forme. Elle se termine par une fiche, à garder dans le carnet de la pièce. Les pièces marquées « Accords » portent aussi leur chiffrage sous la partition (interrupteur « Accords » de l’écran de la pièce).</p><div class="lr-pieces">${pieces.map(pcard).join('')}</div></section>` : ''}
     </div>`;
     main.addEventListener('click', (e) => {
       const a = e.target.closest('[data-notion]');
       if (a) return go('notion', { id: a.dataset.notion });
+      const an = e.target.closest('[data-analyse]');
+      if (an) return go('analyse', { id: an.dataset.analyse });
       const o = e.target.closest('[data-open]');
       if (o) go('piece', { id: o.dataset.open });
     });
@@ -9976,13 +11234,13 @@ const App = (() => {
     const rng = C.rngFrom((Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0);
     const s0 = notionStatus(n.id);
     const lvlOf = (k) => ((S.learn.n[n.id] || {})[k] || {}).level || 1;
-    const st = { tab: p.tab || (!s0.seen ? 'see' : !s0.rec ? 'rec' : 'play'), slide: 0, run: null, shown: null, level: { rec: lvlOf('rec'), play: lvlOf('play') } };
+    const st = { tab: p.tab || (!s0.seen ? 'see' : !s0.rec ? 'rec' : !s0.play ? 'play' : 'find'), slide: 0, run: null, shown: null, ask: null, level: { rec: lvlOf('rec'), play: lvlOf('play') } };
     DEBUG.learn = st;
     S.learn.last = n.id;
     persist('learn');
     main.innerHTML = `<div class="page ex-page lr">
       <div class="ex-bar"><button type="button" class="btn ghost" data-act="back">${icon('back', 20)}<span>Comprendre</span></button><div class="lr-title"><p class="eyebrow">Étape ${stage.n} · ${stage.title}</p><h1 class="h1">${n.title}</h1></div><button type="button" class="icon-btn" data-act="kbd" aria-label="Afficher le clavier à l’écran">${icon('keys')}</button></div>
-      ${chipsHTML('tab', [['see', 'Voir'], ['rec', 'Reconnaître'], ['play', 'Jouer']], st.tab)}
+      ${chipsHTML('tab', [['see', 'Voir'], ['rec', 'Reconnaître'], ['play', 'Jouer'], ['find', 'Retrouver']], st.tab)}
       <div id="lr-host"></div></div>`;
     const host = $('#lr-host', main);
     const player = examplePlayer(host);
@@ -9992,19 +11250,20 @@ const App = (() => {
       el.textContent = m;
       el.className = 'feedback ' + k;
     };
-    const marksHTML = (r, total) => {
-      const l = r.marks.map((m) => `<li class="${m ? 'ok' : 'ko'}">${icon(m ? 'check' : 'close', 16)}</li>`);
-      while (l.length < total) l.push('<li></li>');
-      return `<ol class="marks" aria-label="Résultats de la série">${l.join('')}</ol>`;
-    };
     const levelField = (k) => `<div class="field"><span class="lab">Niveau</span>${chipsHTML('level', [[1, 'Niveau 1'], [2, 'Niveau 2']], st.level[k])}<span class="muted lr-lvl">Le niveau 2 ajoute des tonalités et des choix.</span></div>`;
     const runsLine = (o) => (o && o.runs && o.runs.length ? `<p class="muted">Dernières séries : ${o.runs.slice(-5).map((r) => `${r.ok}/${r.of}`).join(' · ')}</p>` : '');
+    /** Ce qui reste à faire pour acquérir la notion. */
+    const missingLine = (s) => {
+      const m = [!s.seen && 'la leçon (Voir)', !s.rec && 'les questions (Reconnaître)', !s.play && 'le clavier (Jouer)', !s.find && 'tes pièces (Retrouver)'].filter(Boolean);
+      return s.done ? '<p class="muted">Notion acquise : leçon vue, questions, clavier et pièces validés.</p>' : m.length ? `<p class="muted">Pour acquérir la notion, il reste ${m.length > 1 ? m.slice(0, -1).join(', ') + ' et ' + m[m.length - 1] : m[0]}.</p>` : '';
+    };
 
     function setTab(t) {
       player.stop();
       Kbd.hide();
       st.tab = t;
       st.run = null;
+      st.ask = null;
       $$('[data-chips="tab"] .chip', main).forEach((c) => {
         const on = c.dataset.v === t;
         c.classList.toggle('on', on);
@@ -10015,8 +11274,10 @@ const App = (() => {
     function render() {
       player.stop();
       st.shown = null;
+      st.ask = null;
       if (st.tab === 'see') seeShow();
       else if (st.tab === 'rec') recIntro();
+      else if (st.tab === 'find') findIntro();
       else playIntro();
     }
 
@@ -10044,6 +11305,34 @@ const App = (() => {
       st.shown = view ? drawExample($('#lr-view', host), view) : null;
     }
 
+    /* --- Questions : Reconnaître (exemples générés) et Retrouver (pièces de la bibliothèque) --- */
+    function runShow() {
+      player.stop();
+      const r = st.run;
+      const q = r.qs[r.i];
+      const total = r.qs.length;
+      r.answered = false;
+      st.ask = askQ(host, q, {
+        head: `<div class="lr-head"><p class="eyebrow">${r.kind === 'find' ? 'Exercice' : 'Question'} ${r.i + 1} / ${total}${r.kind === 'rec' ? ` · niveau ${r.level}` : ''}</p>${marksHTML(r, total)}</div>`,
+        next: r.i === total - 1 ? 'Voir le résultat' : r.kind === 'find' ? 'Exercice suivant' : 'Question suivante',
+        onAnswer(ok) {
+          r.answered = true;
+          r.marks.push(ok);
+          if (ok) r.ok++;
+          $('.marks', host).outerHTML = marksHTML(r, total);
+        },
+      });
+    }
+    function runNext() {
+      const r = st.run;
+      if (!r || !r.answered) return;
+      r.i++;
+      if (r.i < r.qs.length) return runShow();
+      player.stop();
+      st.ask = null;
+      return r.kind === 'find' ? findEnd() : recEnd();
+    }
+
     /* --- Reconnaître --- */
     function recIntro() {
       host.innerHTML = `<div class="lr-q">
@@ -10065,48 +11354,11 @@ const App = (() => {
         seen.add(q.sig);
         qs.push(q);
       }
-      st.run = { kind: 'rec', level, qs, i: 0, ok: 0, marks: [], answered: null };
-      recShow();
+      st.run = { kind: 'rec', level, qs, i: 0, ok: 0, marks: [], answered: false };
+      runShow();
     }
-    function recShow() {
-      player.stop();
+    function recEnd() {
       const r = st.run;
-      const q = r.qs[r.i];
-      r.answered = null;
-      host.innerHTML = `<div class="lr-q">
-        <div class="lr-head"><p class="eyebrow">Question ${r.i + 1} / ${REC_N} · niveau ${r.level}</p>${marksHTML(r, REC_N)}</div>
-        <p class="lr-prompt">${q.prompt}</p>
-        ${q.view ? `<div class="paper lr-paper" id="lr-view"></div>` : ''}
-        ${q.listen ? `<div class="actions left"><button type="button" class="btn secondary" data-act="listen">${icon('listen', 20)}<span>Écouter</span></button></div>` : ''}
-        <div class="lr-choices">${q.choices.map((c) => `<button type="button" class="lr-choice" data-choice="${esc(c.id)}">${esc(c.label)}</button>`).join('')}</div>
-        <div id="lr-after" aria-live="polite"></div></div>`;
-      st.shown = q.view ? drawExample($('#lr-view', host), q.view, { chords: false }) : null;
-    }
-    function recAnswer(id) {
-      const r = st.run;
-      if (!r || r.kind !== 'rec' || r.answered != null) return;
-      const q = r.qs[r.i];
-      r.answered = id;
-      const ok = id === q.answer;
-      r.marks.push(ok);
-      if (ok) r.ok++;
-      $$('.lr-choice', host).forEach((b) => {
-        b.disabled = true;
-        if (b.dataset.choice === q.answer) b.classList.add('ok');
-        else if (b.dataset.choice === id) b.classList.add('bad');
-      });
-      $('.marks', host).outerHTML = marksHTML(r, REC_N);
-      // la réponse donnée, le chiffrage apparaît sous la partition
-      if (q.view && q.view.labels) st.shown = drawExample($('#lr-view', host), q.view, { chords: true });
-      const last = r.i === REC_N - 1;
-      $('#lr-after', host).innerHTML = `<p class="lr-explain${ok ? '' : ' bad'}"><b>${ok ? 'Juste.' : 'Non.'}</b> ${q.explain}</p><div class="actions"><button type="button" class="btn primary" data-act="rec:next"><span>${last ? 'Voir le résultat' : 'Question suivante'}</span>${icon('arrow', 20)}</button></div>`;
-    }
-    function recNext() {
-      const r = st.run;
-      if (!r || r.kind !== 'rec' || r.answered == null) return;
-      r.i++;
-      if (r.i < REC_N) return recShow();
-      player.stop();
       const o = learnW(n.id);
       const prev = o.rec || {};
       o.rec = { best: Math.max(prev.best || 0, r.ok), level: r.level, runs: [...(prev.runs || []), { at: Date.now(), ok: r.ok, of: REC_N, level: r.level }].slice(-30) };
@@ -10125,6 +11377,46 @@ const App = (() => {
             ? `<button type="button" class="btn primary" data-act="tab:play"><span>Passer au clavier</span>${icon('arrow', 20)}</button><button type="button" class="btn secondary" data-act="rec:start">${icon('refresh', 20)}<span>Nouvelle série</span></button>`
             : `<button type="button" class="btn primary" data-act="rec:start">${icon('refresh', 20)}<span>Nouvelle série</span></button><button type="button" class="btn secondary" data-act="tab:see">${icon('back', 20)}<span>Revoir la leçon</span></button>`
         }</div></div>`;
+    }
+
+    /* --- Retrouver --- */
+    function findIntro() {
+      const o = (S.learn.n[n.id] || {}).find;
+      const nF = TH.FINDS[n.id] ? Math.min(FIND_N, TH.FINDS[n.id].length) : FIND_N;
+      host.innerHTML = `<div class="lr-q">
+        <p class="lead">${nF} exercices sur des pièces de ta bibliothèque : la notion dans de la vraie musique. ${findOK(nF)} réussis la valident.</p>
+        <p class="muted">On répond en choisissant parmi des propositions, ou en touchant des mesures sur la partition.</p>
+        ${runsLine(o)}
+        <div class="actions"><button type="button" class="btn primary big" data-act="find:start">${icon('play', 22)}<span>Commencer</span></button></div></div>`;
+    }
+    function findStart() {
+      const qs = findItems(n.id, rng).map((x) => ({ ...x, view: { type: 'piece', id: x.piece, from: x.from, to: x.to }, listen: true }));
+      if (!qs.length) {
+        host.innerHTML = '<p class="muted">Aucune pièce de la bibliothèque ne convient pour cette notion.</p>';
+        return;
+      }
+      st.run = { kind: 'find', qs, i: 0, ok: 0, marks: [], answered: false };
+      runShow();
+    }
+    function findEnd() {
+      const r = st.run;
+      const of = r.qs.length;
+      const need = findOK(of);
+      const o = learnW(n.id);
+      const prev = o.find || {};
+      const acq = r.ok >= need;
+      o.find = { best: Math.max(prev.best || 0, r.ok), of: Math.max(prev.of || 0, of), done: !!prev.done || acq, runs: [...(prev.runs || []), { at: Date.now(), ok: r.ok, of }].slice(-30) };
+      persist('learn');
+      const s = notionStatus(n.id);
+      const nx = s.done ? nextNotion() : null;
+      const summary = { ...r };
+      st.run = null;
+      host.innerHTML = `<div class="lr-sum">
+        <p class="eyebrow">Série terminée</p>
+        <p class="lead"><b>${summary.ok} / ${of}</b>${acq ? ' : notion retrouvée dans tes pièces.' : ` : il en faut ${need} pour la valider.`}</p>
+        ${marksHTML(summary, of)}
+        ${missingLine(s)}
+        <div class="actions">${nx ? `<button type="button" class="btn primary" data-notion="${nx.id}"><span>Notion suivante : ${nx.title}</span>${icon('arrow', 20)}</button>` : ''}<button type="button" class="btn ${nx ? 'secondary' : 'primary'}" data-act="find:start">${icon('refresh', 20)}<span>Nouvelle série</span></button><button type="button" class="btn ghost" data-act="back">Parcours</button></div></div>`;
     }
 
     /* --- Jouer --- */
@@ -10169,7 +11461,7 @@ const App = (() => {
       const s = t.steps[r.step];
       r.got = new Set();
       r.matcher = s.together && chordMode() ? new C.ChordMatcher(s.pcs, { octaveTolerant: true }) : null;
-      $('#lr-stepinfo', host).textContent = t.steps.length > 1 ? `Accord ${r.step + 1} sur ${t.steps.length} : ${s.label}` : '';
+      $('#lr-stepinfo', host).textContent = t.steps.length > 1 ? `${s.together ? 'Accord' : 'Étape'} ${r.step + 1} sur ${t.steps.length}${s.label ? ` : ${s.label}` : ''}` : '';
       gotShow();
       fb(r.matcher ? 'Joue les notes ensemble.' : 'Joue les notes une par une.', 'info');
       $('#lr-act', host).innerHTML = `<button type="button" class="btn ghost" data-act="play:hint">${icon('eye', 20)}<span>Indice</span></button><button type="button" class="btn ghost" data-act="play:skip"><span>Passer</span>${icon('arrow', 20)}</button>`;
@@ -10226,9 +11518,9 @@ const App = (() => {
         <p class="eyebrow">Série terminée · niveau ${summary.level}</p>
         <p class="lead"><b>${summary.clean} / ${PLAY_N}</b> du premier coup${acq ? ' : notion jouée.' : ` : il en faut ${PLAY_OK} pour la valider.`}</p>
         ${marksHTML(summary, PLAY_N)}
-        ${s.done ? `<p class="muted">Notion acquise : leçon vue, questions et clavier validés.</p>` : !s.rec ? '<p class="muted">Il reste à valider les questions (Reconnaître).</p>' : ''}
+        ${missingLine(s)}
         ${levelField('play')}
-        <div class="actions">${nx ? `<button type="button" class="btn primary" data-notion="${nx.id}"><span>Notion suivante : ${nx.title}</span>${icon('arrow', 20)}</button>` : ''}<button type="button" class="btn ${nx ? 'secondary' : 'primary'}" data-act="play:start">${icon('refresh', 20)}<span>Nouvelle série</span></button><button type="button" class="btn ghost" data-act="back">Parcours</button></div></div>`;
+        <div class="actions">${nx ? `<button type="button" class="btn primary" data-notion="${nx.id}"><span>Notion suivante : ${nx.title}</span>${icon('arrow', 20)}</button>` : acq && !s.find ? `<button type="button" class="btn primary" data-act="tab:find"><span>Retrouver dans tes pièces</span>${icon('arrow', 20)}</button>` : ''}<button type="button" class="btn ${nx || (acq && !s.find) ? 'secondary' : 'primary'}" data-act="play:start">${icon('refresh', 20)}<span>Nouvelle série</span></button><button type="button" class="btn ghost" data-act="back">Parcours</button></div></div>`;
     }
     const offIn = Input.on((ev) => {
       const r = st.run;
@@ -10255,8 +11547,7 @@ const App = (() => {
     });
 
     main.addEventListener('click', (e) => {
-      const ch = e.target.closest('[data-choice]');
-      if (ch) return recAnswer(ch.dataset.choice);
+      if (st.ask && st.ask.click(e)) return;
       const nb = e.target.closest('[data-notion]');
       if (nb) return go('notion', { id: nb.dataset.notion });
       const a = e.target.closest('[data-act]');
@@ -10264,7 +11555,7 @@ const App = (() => {
       const act = a.dataset.act;
       if (act === 'back') return go('learn');
       if (act === 'kbd') return Kbd.toggle();
-      if (act === 'listen') return player.play(st.shown);
+      if (act === 'listen') return player.play(st.ask ? st.ask.shown : st.shown);
       if (act === 'prev' || act === 'next') {
         player.stop();
         st.slide = C.clamp(st.slide + (act === 'next' ? 1 : -1), 0, slides.length - 1);
@@ -10272,7 +11563,8 @@ const App = (() => {
       }
       if (act.startsWith('tab:')) return setTab(act.slice(4));
       if (act === 'rec:start') return recStart();
-      if (act === 'rec:next') return recNext();
+      if (act === 'find:start') return findStart();
+      if (act === 'q:next') return runNext();
       if (act === 'play:start') return playStart();
       if (act === 'play:next') return playNext();
       if (act === 'play:skip') return taskEnd(false);
@@ -10293,6 +11585,265 @@ const App = (() => {
         offIn();
       },
     };
+  }
+
+  /* ---------- 5.36 Analyser : l'analyse guidée d'une pièce (Library STRUCTURES) ---------- */
+  // Cinq temps : la tonalité, ce qui revient, les phrases, les cadences, la forme ; puis une fiche,
+  // à garder dans le carnet de la pièce.
+  const CAD_CH = ['parfaite', 'demi', 'plagale', 'rompue'].map((t) => [t, TH.CAD_LABEL[t]]);
+  const CAD_WHY = {
+    parfaite: 'V, puis I : la phrase se pose, comme sur un point.',
+    demi: 'la phrase s’arrête sur V : une virgule, la suite est attendue.',
+    rompue: 'V, puis vi au lieu de I : la conclusion attendue est esquivée, la phrase est relancée.',
+    plagale: 'IV, puis I : une conclusion douce, celle de l’« amen ».',
+  };
+  const AN_STEPS = ['Tonalité', 'Ce qui revient', 'Les phrases', 'Les cadences', 'La forme'];
+  const FORM_NAME = { binaire: 'binaire (A B)', ternaire: 'ternaire (A B A)', rondo: 'rondo (A B A C A)', sonate: 'forme sonate (exposition, développement, réexposition)', libre: 'libre' };
+  /** « mesure 4 », « mesures 9 et 10 », « mesures 1 à 8 ». */
+  const mesSpan = (a, b) => (a === b ? `mesure ${a}` : b === a + 1 ? `mesures ${a} et ${b}` : `mesures ${a} à ${b}`);
+  const listFr = (xs) => (xs.length > 1 ? xs.slice(0, -1).join(', ') + ' et ' + xs[xs.length - 1] : String(xs[0]));
+  const capFr = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+  /**
+   * Écart en demi-tons entre deux mesures qui se ressemblent : la note la plus aiguë de chaque attaque,
+   * l'écart le plus fréquent (0 si elles sont identiques).
+   */
+  function shiftBetween(p, a, b) {
+    const tops = (bi) => {
+      const m = new Map();
+      for (const e of p.bars[bi].staves.flat()) {
+        if (e.rest) continue;
+        const t = Math.round(e.t * 960);
+        for (const n of e.notes) m.set(t, Math.max(m.has(t) ? m.get(t) : -1, n.midi));
+      }
+      return m;
+    };
+    const A = tops(a);
+    const B = tops(b);
+    const cnt = new Map();
+    A.forEach((v, t) => {
+      if (B.has(t)) cnt.set(B.get(t) - v, (cnt.get(B.get(t) - v) || 0) + 1);
+    });
+    let best = 0;
+    let bn = 0;
+    cnt.forEach((c, d) => {
+      if (c > bn || (c === bn && d === 0)) {
+        best = d;
+        bn = c;
+      }
+    });
+    return best;
+  }
+  /** Les questions de l'analyse guidée d'une pièce. */
+  function analyseQs(it, st, rng) {
+    const p = pieceOf(it);
+    const nums = p.bars.map((b) => b.n);
+    const first = nums[0];
+    const last = nums[nums.length - 1];
+    const idx = (n) => nums.indexOf(n);
+    const [F0, F1] = st.focus;
+    const v0 = F0 === 1 && first === 0 ? 0 : F0; // la levée avec la première mesure
+    const k = TH.key(st.key[0], st.key[1]);
+    const kM = TH.key(k.fifths, 'maj');
+    const km = TH.key(k.fifths, 'min');
+    const view = (from, to, marks = null) => ({ type: 'piece', id: it.id, from, to, ...(marks ? { marks } : {}) });
+    const qs = [];
+
+    // 1. Tonalité : la fin de la pièce le dit
+    const t0 = nums[Math.max(0, nums.length - 4)];
+    qs.push({
+      step: 1,
+      where: capFr(mesSpan(t0, last)) + ' : la fin de la pièce',
+      view: view(t0, last),
+      prompt: `L’armure annonce ${kM.name} ou sa relative, ${km.name}. Dans quelle tonalité la pièce se termine-t-elle ?`,
+      choices: [kM.name, km.name],
+      answer: k.name,
+      explain: `${keyWhy(p, k)} C’est la tonalité de la pièce : elle y commence et y finit.`,
+    });
+
+    // 2. Ce qui revient
+    const [r0, r1, ...rets] = st.rep;
+    const len = r1 - r0 + 1;
+    const phraseEnd = (b) => (st.phrases.find(([a, z]) => b >= a && b <= z) || [b, b])[1];
+    const inF = rets.filter((r) => r >= F0 && r + len - 1 <= F1);
+    const lastR = inF.length ? inF[inF.length - 1] : rets[0];
+    const a2 = r0 === F0 ? v0 : Math.min(F0, r0);
+    const z2 = Math.min(last, Math.max(lastR + len - 1, phraseEnd(lastR + len - 1)));
+    const ans = rets.filter((r) => r + len - 1 <= z2);
+    const sh = shiftBetween(p, idx(r0), idx(ans[0]));
+    qs.push({
+      step: 2,
+      where: capFr(mesSpan(a2, z2)),
+      view: view(a2, z2, { [r0]: 'Idée' }),
+      prompt: `Les ${mesSpan(r0, r1)} (repère « Idée ») reviennent ${ans.length > 1 ? `${ans.length} fois ` : ''}plus loin${sh ? ', transposées' : ''}. Touche la mesure où elles recommencent${ans.length > 1 ? ', chaque fois, puis valide' : ''}.`,
+      pick: ans.length > 1 ? 'n' : 1,
+      answer: ans,
+      reveal: Object.fromEntries([[r0, 'Idée'], ...ans.map((r) => [r, 'Retour'])]),
+      explain: `Les ${mesSpan(r0, r1)} reviennent ${ans.length > 1 ? 'aux mesures' : 'à la mesure'} ${listFr(ans)}${sh ? `, ${R.shiftLabel(sh)}` : ''}. Ce qui revient sert de pilier : un retour annonce souvent une nouvelle partie, ou la fin.`,
+    });
+
+    // 3. Les phrases
+    const ph = st.phrases.filter(([a, z]) => a >= F0 && z <= F1);
+    const sub = (st.sub || []).filter((b) => b >= F0 && b <= F1);
+    qs.push({
+      step: 3,
+      where: capFr(mesSpan(v0, F1)),
+      view: view(v0, F1),
+      prompt: 'Touche la dernière mesure de chaque phrase, puis valide.',
+      pick: 'n',
+      answer: ph.map(([, z, , , alt]) => [z, ...(alt || [])]),
+      accept: sub,
+      reveal: Object.fromEntries(ph.map(([a], i) => [a, `Phrase ${i + 1}`])),
+      explain: `${ph.length} phrases : ${ph.map(([a, z, c]) => `${a}–${z}${c ? ` (${TH.CAD_LABEL[c].toLowerCase()})` : ''}`).join(', ')}. Une phrase finit sur une note longue ou un silence, et sur une cadence.${sub.length ? ` ${sub.length > 1 ? 'Les mesures' : 'La mesure'} ${listFr(sub)} ${sub.length > 1 ? 'marquent' : 'marque'} un arrêt plus léger, au milieu d’une phrase : ${sub.length > 1 ? 'elles étaient' : 'elle était'} admise${sub.length > 1 ? 's' : ''}.` : ''}`,
+    });
+
+    // 4. Les cadences : trois au plus, des sortes différentes d'abord
+    const cands = ph.filter((x) => x[2]);
+    const chosen = [];
+    const kinds = new Set();
+    for (const x of shuffled(rng, cands)) {
+      if (!kinds.has(x[2])) {
+        kinds.add(x[2]);
+        chosen.push(x);
+      }
+    }
+    for (const x of shuffled(rng, cands)) if (chosen.length < 3 && !chosen.includes(x)) chosen.push(x);
+    chosen
+      .slice(0, 3)
+      .sort((x, y) => x[0] - y[0])
+      .forEach(([a, z, c, lk]) => {
+        const f = Math.max(a, z - 3);
+        const kk = lk ? TH.key(lk[0], lk[1]) : k;
+        qs.push({
+          step: 4,
+          where: capFr(mesSpan(f, z)) + ` : la fin de la phrase ${a}–${z}`,
+          view: view(f, z),
+          prompt: `${lk ? `Cette phrase a modulé : elle finit en ${kk.name}. ` : ''}Quelle cadence la termine ?`,
+          choices: CAD_CH,
+          answer: c,
+          chords: !!ANALYSES[it.id],
+          explain: `${TH.CAD_LABEL[c]}${lk ? ` en ${kk.name}` : ''}, ${mesSpan(z, z)} : ${CAD_WHY[c]}`,
+        });
+      });
+
+    // 5. La forme
+    if (st.form !== 'libre')
+      qs.push({
+        step: 5,
+        prompt: 'Vue d’ensemble, d’après ce qui revient et où se posent les phrases : quelle est la forme de cette pièce ?',
+        choices: Object.entries(TH.FORM_LABEL),
+        answer: st.form,
+        explain: st.text,
+      });
+    return qs;
+  }
+  /** La fiche d'une pièce analysée : lignes (titre, texte), en clair. */
+  function analyseRows(st) {
+    const k = TH.key(st.key[0], st.key[1]);
+    const kn = (x) => TH.key(x[0], x[1]).name;
+    const [r0, r1, ...rets] = st.rep;
+    return [
+      ['Tonalité', capFr(k.name)],
+      ['Forme', capFr(FORM_NAME[st.form] || st.form)],
+      ['Parties', st.sections.map(([a, z, nmS]) => `${nmS} (${a === z ? a : `${a}–${z}`})`).join(' · ')],
+      ['Phrases', st.phrases.map(([a, z, c, lk]) => `${a}–${z}${c ? ` (${TH.CAD_LABEL[c].toLowerCase()}${lk ? ` en ${kn(lk)}` : ''})` : ''}`).join(' · ')],
+      st.mods.length ? ['Tonalités traversées', st.mods.map(([b, kk, sg]) => `${kn(kk)} à la mesure ${b}${sg ? ` (${sg})` : ''}`).join(' · ')] : null,
+      ['Ce qui revient', `${mesSpan(r0, r1)}, de retour ${rets.length > 1 ? 'aux mesures' : 'à la mesure'} ${listFr(rets)}`],
+    ].filter(Boolean);
+  }
+
+  function screenAnalyse(main, p) {
+    const it = library().find((x) => x.id === p.id);
+    const st = it && STRUCTURES[it.id];
+    if (!st) return go('learn');
+    const fromPiece = p.from === 'piece';
+    const rng = C.rngFrom((Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0);
+    const nSteps = st.form === 'libre' ? 4 : 5;
+    const ui = { run: null, ask: null, shown: null };
+    DEBUG.analyse = ui;
+    main.innerHTML = `<div class="page ex-page lr">
+      <div class="ex-bar"><button type="button" class="btn ghost" data-act="back">${icon('back', 20)}<span>${fromPiece ? 'Pièce' : 'Comprendre'}</span></button><div class="lr-title"><p class="eyebrow">Analyse guidée · ${esc(it.composer)}</p><h1 class="h1">${esc(it.title)}</h1></div></div>
+      <div id="lr-host"></div></div>`;
+    const host = $('#lr-host', main);
+    const player = examplePlayer(host);
+
+    function intro() {
+      const a = (S.learn.an || {})[it.id];
+      host.innerHTML = `<div class="lr-q">
+        <p class="lead">Une pièce se comprend comme un texte : on cherche sa tonalité, ce qui revient, où les phrases se posent, puis le plan d’ensemble.</p>
+        <ol class="an-steps">${AN_STEPS.slice(0, nSteps).map((s, i) => `<li><b>${i + 1}</b><span>${s}</span></li>`).join('')}</ol>
+        <p class="muted">On répond en choisissant, ou en touchant des mesures sur la partition. À la fin, une fiche résume la pièce : tu peux la garder dans son carnet.</p>
+        ${a ? `<p class="muted">Dernière analyse : ${a.ok} / ${a.of}, le ${frDate(C.isoDate(new Date(a.at)), { day: 'numeric', month: 'long' })}.</p>` : ''}
+        <div class="actions"><button type="button" class="btn primary big" data-act="an:start">${icon('play', 22)}<span>Commencer</span></button>${a ? `<button type="button" class="btn secondary" data-act="an:sheet">${icon('notebook', 20)}<span>Voir la fiche</span></button>` : ''}</div></div>`;
+    }
+    function start() {
+      ui.run = { qs: analyseQs(it, st, rng), i: 0, ok: 0, marks: [], answered: false };
+      show();
+    }
+    function show() {
+      player.stop();
+      const r = ui.run;
+      const q = r.qs[r.i];
+      r.answered = false;
+      ui.ask = askQ(host, q, {
+        head: `<div class="lr-head"><p class="eyebrow">Étape ${q.step} / ${nSteps} · ${AN_STEPS[q.step - 1]}</p>${marksHTML(r, r.qs.length)}</div>`,
+        next: r.i === r.qs.length - 1 ? 'Voir la fiche' : 'Continuer',
+        onAnswer(ok) {
+          r.answered = true;
+          r.marks.push(ok);
+          if (ok) r.ok++;
+          $('.marks', host).outerHTML = marksHTML(r, r.qs.length);
+        },
+      });
+    }
+    function next() {
+      const r = ui.run;
+      if (!r || !r.answered) return;
+      r.i++;
+      if (r.i < r.qs.length) return show();
+      const an = S.learn.an || (S.learn.an = {});
+      const prev = an[it.id] || {};
+      an[it.id] = { at: Date.now(), ok: r.ok, of: r.qs.length, best: Math.max(prev.best || 0, r.ok) };
+      persist('learn');
+      sheet({ ok: r.ok, of: r.qs.length });
+    }
+    const noteText = () => [`Analyse guidée : ${it.title}`, ...analyseRows(st).map(([h, v]) => `${h} : ${v}.`), st.text].join('\n');
+    function sheet(res = null) {
+      player.stop();
+      ui.run = null;
+      ui.ask = null;
+      host.innerHTML = `<div class="lr-sum an-sheet">
+        <p class="eyebrow">Fiche d’analyse${res ? ` · ${res.ok} / ${res.of} au premier essai` : ''}</p>
+        <dl class="an-dl">${analyseRows(st).map(([h, v]) => `<dt>${h}</dt><dd>${v}</dd>`).join('')}</dl>
+        <p class="an-text">${st.text}</p>
+        <div class="actions"><button type="button" class="btn primary" data-act="an:note">${icon('notebook', 20)}<span>Garder dans le carnet de la pièce</span></button><button type="button" class="btn secondary" data-act="an:open">${icon('score', 20)}<span>Ouvrir la pièce</span></button><button type="button" class="btn ghost" data-act="an:start">${icon('refresh', 20)}<span>Refaire l’analyse</span></button></div></div>`;
+    }
+    function keepNote() {
+      const text = noteText();
+      const pr = progOf(it.id);
+      if ((pr.notes || []).some((x) => x.text === text)) return toast('Cette fiche est déjà dans le carnet de la pièce.');
+      const w = progW(it.id);
+      w.notes = w.notes || [];
+      const now = Date.now();
+      w.notes.push({ id: uid(), t: now, u: now, text });
+      persist('repertoire', 0);
+      toast('Fiche ajoutée au carnet de la pièce.');
+    }
+
+    main.addEventListener('click', (e) => {
+      if (ui.ask && ui.ask.click(e)) return;
+      const a = e.target.closest('[data-act]');
+      if (!a) return;
+      const act = a.dataset.act;
+      if (act === 'back') return fromPiece ? go('piece', { id: it.id }) : go('learn');
+      if (act === 'listen') return player.play(ui.ask ? ui.ask.shown : null);
+      if (act === 'an:start') return start();
+      if (act === 'an:sheet') return sheet();
+      if (act === 'q:next') return next();
+      if (act === 'an:note') return keepNote();
+      if (act === 'an:open') return go('piece', { id: it.id });
+    });
+    intro();
+    active = { destroy: () => player.stop() };
   }
 
   /* ---------- 5.4 Diagnostic ---------- */
@@ -11008,7 +12559,7 @@ const App = (() => {
           S.draft = null;
           S.repertoire = { pieces: {}, custom: [], last: null, filter: 'all' };
           S.ink = {};
-          S.learn = { n: {}, last: null };
+          S.learn = { n: {}, last: null, an: {} };
           decoded.clear();
           persistAll(true);
           applyTheme();
@@ -11085,7 +12636,7 @@ const App = (() => {
        seances.json       séances, diagnostics, pièces lues (union)
        statistiques.json  temps de réaction par note     (le plus récent par note)
        repertoire.json    progrès et notes par pièce     (fusion par pièce, par note)
-       comprendre.json    parcours « Comprendre »         (fusion par notion, par série)
+       comprendre.json    parcours « Comprendre »         (fusion par notion, par série, par pièce analysée)
        partition-<id>.json  une partition importée
        Carnet Pupitre.md  notes lisibles dans Obsidian (généré, lecture seule)
      ===================================================================== */
@@ -11138,14 +12689,27 @@ const App = (() => {
       const y = B[id] || {};
       const o = {};
       if (x.seen || y.seen) o.seen = Math.min(x.seen || Infinity, y.seen || Infinity);
-      for (const k of ['rec', 'play']) {
+      for (const k of ['rec', 'play', 'find']) {
         if (!x[k] && !y[k]) continue;
-        const runs = mergeById((x[k] || {}).runs, (y[k] || {}).runs, (r) => r.at, (p) => p).sort((p, q) => p.at - q.at).slice(-30);
-        o[k] = { best: Math.max((x[k] || {}).best || 0, (y[k] || {}).best || 0), level: Math.max((x[k] || {}).level || 1, (y[k] || {}).level || 1), runs };
+        const X = x[k] || {};
+        const Y = y[k] || {};
+        const runs = mergeById(X.runs, Y.runs, (r) => r.at, (p) => p).sort((p, q) => p.at - q.at).slice(-30);
+        const best = Math.max(X.best || 0, Y.best || 0);
+        o[k] = k === 'find' ? { best, of: Math.max(X.of || 0, Y.of || 0), done: !!(X.done || Y.done), runs } : { best, level: Math.max(X.level || 1, Y.level || 1), runs };
       }
       n[id] = o;
     }
-    return { n, last: (b && b.last) || (a && a.last) || null };
+    // analyses guidées : la plus récente, le meilleur score des deux
+    const XA = (a && a.an) || {};
+    const YA = (b && b.an) || {};
+    const an = {};
+    for (const id of new Set([...Object.keys(XA), ...Object.keys(YA)])) {
+      const x = XA[id];
+      const y = YA[id];
+      const recent = !x ? y : !y ? x : (y.at || 0) >= (x.at || 0) ? y : x;
+      an[id] = { ...recent, best: Math.max((x && (x.best != null ? x.best : x.ok)) || 0, (y && (y.best != null ? y.best : y.ok)) || 0) };
+    }
+    return { n, last: (b && b.last) || (a && a.last) || null, an };
   }
   /** Progrès d'une pièce vu de deux appareils : mesures au meilleur, passages réunis, notes fusionnées. */
   function mergePiece(a, b) {
@@ -11688,7 +13252,7 @@ const App = (() => {
   function applyTheme() {
     document.documentElement.setAttribute('data-ui', S.settings.theme || 'dark');
   }
-  const SCREENS = { home: screenHome, session: screenSession, free: screenFree, rep: screenRep, piece: screenPiece, learn: screenLearn, notion: screenNotion, diag: screenDiag, diagrun: screenDiagRun, progress: screenProgress, program: screenProgram, midi: screenMidi, settings: screenSettings };
+  const SCREENS = { home: screenHome, session: screenSession, free: screenFree, rep: screenRep, piece: screenPiece, learn: screenLearn, notion: screenNotion, analyse: screenAnalyse, diag: screenDiag, diagrun: screenDiagRun, progress: screenProgress, program: screenProgram, midi: screenMidi, settings: screenSettings };
   async function boot() {
     applyTheme();
     buildNav();
@@ -11701,7 +13265,7 @@ const App = (() => {
     Input.onStatus(updateNavStatus);
     document.addEventListener('pointerdown', () => Sound.unlock(), { passive: true });
     const hash = (location.hash || '').replace('#', '');
-    go(SCREENS[hash] && hash !== 'diagrun' && hash !== 'piece' && hash !== 'notion' ? hash : 'home');
+    go(SCREENS[hash] && hash !== 'diagrun' && hash !== 'piece' && hash !== 'notion' && hash !== 'analyse' ? hash : 'home');
     if (Input.midiSupported()) Input.enableMidi();
     else {
       Input.midi.status = 'unsupported';
