@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Pupitre de lecture</title>
-<!-- Pupitre de lecture 1.6.0 — entraînement à la lecture de notes au piano.
+<!-- Pupitre de lecture 1.7.0 — entraînement à la lecture de notes au piano.
      Un seul fichier : HTML, CSS et JavaScript. Glyphes musicaux : Bravura (SIL OFL 1.1).
      1.1 : Répertoire — pièces du domaine public (éditions Mutopia Project) et import MusicXML,
      apprises pas à pas, au tempo ou à l'écoute.
@@ -19,7 +19,10 @@
      (et terminer) sans remonter en haut de la page ; plus de saut de la partition au premier trait.
      1.6 : zoom en mode annotation (100 à 400 %, sans recomposer la partition) : pincement à deux
      doigts, double toucher (200 %), boutons − / % / +, trackpad et Cmd +/−/0 sur Mac ; défilement
-     dans les deux sens au doigt. Accroche horizontale des traits sur la note la plus proche. -->
+     dans les deux sens au doigt. Accroche horizontale des traits sur la note la plus proche.
+     1.7 : Forme — les passages qui reviennent (à l'identique ou transposés) sont repérés A, B, C… :
+     légende et liseré sur la carte des mesures, lettres sur la partition, un toucher sélectionne le
+     passage puis ses retours ; « N mesures différentes sur M ». -->
 <meta name="description" content="Entraînement quotidien à la lecture de notes au piano, avec MIDI, métronome, répertoire de pièces du domaine public et suivi des progrès.">
 <meta name="theme-color" content="#0f1216">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -70,6 +73,19 @@
   --miss-ink: #8b8578;
   --cur-ink: #2c5c9a;
   --hl: rgba(44, 92, 154, 0.16);
+  /* passages qui reviennent (carte de forme) : sur l'interface, puis encre sur la feuille */
+  --form-1: #7eb6ff;
+  --form-2: #f08bb8;
+  --form-3: #5ccfc3;
+  --form-4: #b49bff;
+  --form-5: #ffab63;
+  --form-6: #bfd86a;
+  --form-ink-1: #1f5fbf;
+  --form-ink-2: #b3306a;
+  --form-ink-3: #0b7a72;
+  --form-ink-4: #6a45c8;
+  --form-ink-5: #b45a12;
+  --form-ink-6: #5f7d0c;
   --shadow: 0 18px 44px -20px rgba(0, 0, 0, 0.6);
   --font-display: 'Bodoni Moda', 'Bodoni 72', Didot, 'Bodoni MT', Georgia, serif;
   --font-ui: 'Atkinson Hyperlegible Next', 'Atkinson Hyperlegible', -apple-system, 'Helvetica Neue', Arial, sans-serif;
@@ -101,6 +117,12 @@
   --paper-2: #f2ebda;
   --paper-edge: #e0d5bc;
   --hl: rgba(44, 92, 154, 0.13);
+  --form-1: #1f5fbf;
+  --form-2: #b3306a;
+  --form-3: #0b7a72;
+  --form-4: #6a45c8;
+  --form-5: #b45a12;
+  --form-6: #5f7d0c;
   --shadow: 0 14px 34px -16px rgba(22, 32, 43, 0.28);
   color-scheme: light;
 }
@@ -129,6 +151,12 @@
     --paper-2: #f2ebda;
     --paper-edge: #e0d5bc;
     --hl: rgba(44, 92, 154, 0.13);
+    --form-1: #1f5fbf;
+    --form-2: #b3306a;
+    --form-3: #0b7a72;
+    --form-4: #6a45c8;
+    --form-5: #b45a12;
+    --form-6: #5f7d0c;
     --shadow: 0 14px 34px -16px rgba(22, 32, 43, 0.28);
     color-scheme: light;
   }
@@ -766,6 +794,28 @@ select.input { padding-right: 10px; }
 .mb.sel { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .mb.noted { position: relative; }
 .mb.noted::after { content: ''; position: absolute; top: 2px; right: 2px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent-strong); }
+/* forme : liseré de la couleur du passage, lettre sur sa première mesure */
+.mb.f { box-shadow: inset 0 -3px 0 var(--fc); }
+.mb.f.sel { box-shadow: inset 0 0 0 1px var(--accent), inset 0 -3px 0 var(--fc); }
+.mb.fs { color: var(--fc); font-weight: 800; font-size: 0.7rem; }
+.rp-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.rp-form .lab { margin: 0; }
+.fchips { display: flex; flex-wrap: wrap; gap: 6px; }
+.fchip { min-height: 40px; padding: 0 12px 0 10px; display: inline-flex; align-items: center; gap: 7px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text-2); font: 600 0.86rem var(--font-ui); cursor: pointer; }
+.fchip b { color: var(--fc); font-size: 1.05rem; font-weight: 800; }
+.fchip:hover { border-color: var(--fc); }
+.fchip.on { border-color: var(--fc); box-shadow: inset 0 0 0 1px var(--fc); color: var(--text); }
+.fchip:disabled { opacity: 0.5; cursor: default; }
+.rp-form-sum { font-size: 0.88rem; }
+.nt .fm { cursor: pointer; }
+.nt .fm rect { fill: var(--fc); fill-opacity: 0.12; stroke: var(--fc); }
+.nt .fm text { fill: var(--fc); font-weight: 800; }
+.nt .f1 { --fc: var(--form-ink-1); }
+.nt .f2 { --fc: var(--form-ink-2); }
+.nt .f3 { --fc: var(--form-ink-3); }
+.nt .f4 { --fc: var(--form-ink-4); }
+.nt .f5 { --fc: var(--form-ink-5); }
+.nt .f6 { --fc: var(--form-ink-6); }
 .icon-btn.badged { position: relative; }
 .ink-open { min-height: 52px; }
 .ink-fab { position: absolute; right: max(18px, env(safe-area-inset-right, 0px)); bottom: calc(100% - 4px); width: 58px; height: 58px; display: grid; place-items: center; padding: 0; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.28); background: rgba(22, 27, 36, 0.36); color: #fff; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2); opacity: 0.78; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; transition: opacity 0.15s, background 0.15s, transform 0.1s; }
@@ -1806,6 +1856,130 @@ const Repertoire = (() => {
       meanAbsDev: matched.length ? Math.round(matched.reduce((a, x) => a + Math.abs(x.dev), 0) / matched.length) : null,
     };
   }
+  /* ---------- Forme : passages qui reviennent ---------- */
+  /**
+   * Passages d'au moins deux mesures qui reviennent dans la pièce, à l'identique ou transposés.
+   * On compare les notes écrites (hauteurs, attaques, durées, liaisons, petites notes) ; les silences
+   * et les doigtés ne comptent pas. Les passages qui font gagner le plus de mesures passent d'abord
+   * (au plus `max`, une couleur chacun).
+   * Retourne { total, distinct, groups, byBar } :
+   * - distinct : nombre de mesures différentes (une mesure vide de notes ne compte pas) ;
+   * - groups : [{ letter, len, occ: [{ from, to, shift }] }] dans l'ordre d'apparition, shift en
+   *   demi-tons par rapport à la première apparition (0 : à l'identique) ;
+   * - byBar[bi] : { g, k, i } (passage, apparition, rang dans le passage) ou null.
+   */
+  function form(p, { max = 6 } = {}) {
+    const n = p.bars.length;
+    const ex = new Int32Array(n).fill(-1); // classe des mesures identiques (orthographe comprise)
+    const sh = new Int32Array(n).fill(-1); // classe des mesures de même dessin, à une transposition près
+    const low = new Int32Array(n);
+    const ids = [new Map(), new Map()];
+    const intern = (m, k) => {
+      if (!m.has(k)) m.set(k, m.size);
+      return m.get(k);
+    };
+    const spelled = (nn) => STEP_CH[nn.step] + (nn.alt || 0) + '.' + nn.oct + (nn.tied ? '~' : '');
+    p.bars.forEach((b, bi) => {
+      const evs = [];
+      let lo = Infinity;
+      b.staves.forEach((list, si) =>
+        list.forEach((e) => {
+          if (e.rest || e.hidden || !e.notes.length) return;
+          for (const nn of e.notes) lo = Math.min(lo, nn.midi);
+          evs.push({ si, t: Math.round(e.t * 960), d: Math.round(e.d * 960), e });
+        }),
+      );
+      if (!evs.length) return;
+      evs.sort((a, z) => a.si - z.si || a.t - z.t || a.e.notes[0].midi - z.e.notes[0].midi);
+      const sig = (fn) =>
+        Math.round(b.q * 960) +
+        '|' +
+        evs
+          .map(({ si, t, d, e }) => `${si},${t},${d}:${e.notes.map(fn).sort().join('+')}${e.graces ? '/' + e.graces.map((g) => g.notes.map(fn).join('+')).join('/') : ''}`)
+          .join(' ');
+      ex[bi] = intern(ids[0], sig(spelled));
+      sh[bi] = intern(ids[1], sig((nn) => nn.midi - lo + (nn.tied ? '~' : '')));
+      low[bi] = lo;
+    });
+    // longueur du passage commun qui part des mesures i et j (j < i), sans chevauchement
+    const runs = (same, keep) => {
+      const L = new Int32Array(n * n);
+      for (let i = n - 1; i >= 1; i--)
+        for (let j = i - 1; j >= 0; j--) {
+          if (!same(i, j)) continue;
+          const next = i + 1 < n && keep(i, j) ? L[(i + 1) * n + j + 1] : 0;
+          L[i * n + j] = Math.min(1 + next, i - j);
+        }
+      return L;
+    };
+    const covered = new Uint8Array(n);
+    const groups = [];
+    const pass = (L, key, match, transposed) => {
+      const cands = new Map();
+      for (let i = 1; i < n; i++)
+        for (let j = 0; j < i; j++) {
+          const len = L[i * n + j];
+          if (len < 2 || (j > 0 && L[(i - 1) * n + j - 1] > len)) continue; // déjà compris dans un passage plus long
+          const k = key(j, len);
+          if (!cands.has(k)) cands.set(k, { at: j, len });
+        }
+      while (groups.length < max) {
+        let best = null;
+        for (const c of cands.values()) {
+          const occ = [];
+          for (let s = 0; s + c.len <= n; ) {
+            if (!covered.subarray(s, s + c.len).some(Boolean) && match(c.at, s, c.len)) {
+              occ.push(s);
+              s += c.len;
+            } else s++;
+          }
+          if (occ.length < 2 || (transposed && occ.every((s) => low[s] === low[occ[0]]))) continue;
+          const score = (occ.length - 1) * c.len;
+          if (!best || score > best.score || (score === best.score && c.len > best.len)) best = { score, len: c.len, occ };
+        }
+        if (!best) break;
+        for (const s of best.occ) covered.fill(1, s, s + best.len);
+        groups.push({ len: best.len, occ: best.occ.map((s) => ({ from: s, to: s + best.len - 1, shift: transposed ? low[s] - low[best.occ[0]] : 0 })) });
+      }
+    };
+    pass(
+      runs((i, j) => ex[i] >= 0 && ex[i] === ex[j], () => true),
+      (j, len) => Array.from(ex.subarray(j, j + len)).join(','),
+      (at, s, len) => {
+        for (let k = 0; k < len; k++) if (ex[s + k] !== ex[at + k]) return false;
+        return true;
+      },
+      false,
+    );
+    pass(
+      runs((i, j) => sh[i] >= 0 && sh[i] === sh[j], (i, j) => low[i + 1] - low[j + 1] === low[i] - low[j]),
+      (j, len) => Array.from({ length: len }, (_, k) => sh[j + k] + '@' + (low[j + k] - low[j])).join(','),
+      (at, s, len) => {
+        for (let k = 0; k < len; k++) if (sh[s + k] !== sh[at + k] || low[s + k] - low[s] !== low[at + k] - low[at]) return false;
+        return true;
+      },
+      true,
+    );
+    groups.sort((a, z) => a.occ[0].from - z.occ[0].from);
+    const byBar = new Array(n).fill(null);
+    groups.forEach((g, gi) => {
+      g.letter = String.fromCharCode(65 + gi);
+      g.occ.forEach((o, k) => {
+        for (let i = 0; i < g.len; i++) byBar[o.from + i] = { g: gi, k, i };
+      });
+    });
+    return { total: n, distinct: ids[0].size, groups, byBar };
+  }
+  /** Transposition en mots : « une quarte plus haut ». */
+  function shiftLabel(s) {
+    const IV = ['', 'un demi-ton', 'un ton', 'une tierce mineure', 'une tierce majeure', 'une quarte', 'un triton', 'une quinte', 'une sixte mineure', 'une sixte majeure', 'une septième mineure', 'une septième majeure'];
+    const a = Math.abs(s);
+    const oct = Math.floor(a / 12);
+    const rest = a % 12;
+    const name = !rest ? (oct === 1 ? 'une octave' : `${oct} octaves`) : IV[rest] + (oct ? ` et ${oct === 1 ? 'une octave' : oct + ' octaves'}` : '');
+    return `${name} plus ${s > 0 ? 'haut' : 'bas'}`;
+  }
+
   /** Mesure (indice) de chaque changement de mesure / armure en cours à une mesure donnée. */
   function contextAt(p, bi) {
     let fifths = p.fifths;
@@ -1822,7 +1996,7 @@ const Repertoire = (() => {
     return { fifths, meter, sym };
   }
 
-  return { TPQ, parseMusicXML, readFile, fromRaw, encode, decode, expected, steps, evaluate, contextAt, meterQOf, midiOf };
+  return { TPQ, parseMusicXML, readFile, fromRaw, encode, decode, expected, steps, evaluate, contextAt, meterQOf, midiOf, form, shiftLabel };
 })();
 
 
@@ -2773,6 +2947,7 @@ const Core = (() => {
       pedalStart: true,
       midiOut: true,
       inkShow: true,
+      formShow: true,
     };
   }
 
@@ -3489,6 +3664,8 @@ const Notation = (() => {
     const bars = opts.bars;
     const noteCls = opts.noteCls || (() => '');
     const showFing = opts.showFingering !== false;
+    const markOf = opts.marks || null; // (bi) → { text, c, fo } : repère de forme au-dessus de la mesure
+    const MARK_H = 2.4 * S;
     const SHK = [3, 0, 4, 1, 5, 2, 6];
     const FLK = [6, 2, 5, 1, 4, 0, 3];
     const keyAlt = (step, fifths) => (fifths > 0 ? (SHK.slice(0, fifths).includes(step) ? 1 : 0) : fifths < 0 ? (FLK.slice(0, -fifths).includes(step) ? -1 : 0) : 0);
@@ -3660,11 +3837,13 @@ const Notation = (() => {
       const hasVolta = ids.some((bi) => bars[bi].vo);
       const tupTop = ids.some((bi) => (bars[bi].staves[0] || []).some((e) => e.tup));
       const tupBot = ids.some((bi) => (bars[bi].staves[nSt - 1] || []).some((e) => e.tup));
-      const above = Math.max(3.8, ext(ranges[0][1] - 8) + 3.6 + (hasVolta ? 1.8 : 0) + (tupTop ? 1.3 : 0)) * S;
+      // repères de forme (A, B…) : une bande au-dessus de tout le reste
+      const mark = markOf ? (ids.some((bi) => markOf(bi)) ? MARK_H : 0) : 0;
+      const above = Math.max(3.8, ext(ranges[0][1] - 8) + 3.6 + (hasVolta ? 1.8 : 0) + (tupTop ? 1.3 : 0)) * S + mark;
       const below = Math.max(3.6, ext(-ranges[nSt - 1][0]) + 3.4 + (tupBot ? 1.3 : 0)) * S;
       const gaps = [];
       for (let si = 1; si < nSt; si++) gaps.push(Math.max(6.5, ext(-ranges[si - 1][0]) + ext(ranges[si][1] - 8) + 3.8) * S);
-      return { above, below, gaps };
+      return { above, below, gaps, mark };
     });
     const sysGap = 1.2 * S;
 
@@ -3828,12 +4007,22 @@ const Notation = (() => {
         while (end < bars.length - 1 && !(bars[end].vo && bars[end].vo.stop) && ids.includes(end + 1) && !(bars[end + 1].vo && bars[end + 1].vo.start)) end++;
         const xa = barBoxes[bi].x + 0.2 * S;
         const xb = barBoxes[end].x + barBoxes[end].w - 0.6 * S;
-        const yv = tops[0] - g.above + 1.6 * S;
+        const yv = tops[0] - g.above + g.mark + 1.6 * S;
         const closed = bars[end].vo && bars[end].vo.stop === 'stop';
         svg += `<path class="vo" stroke-width="${f(0.12 * S)}" d="M${f(xa)} ${f(yv + 1.8 * S)}V${f(yv)}H${f(xb)}${closed ? `V${f(yv + 1.8 * S)}` : ''}"/>`;
         svg += text(xa + 0.4 * S, yv + 1.35 * S, vo.label || '1.', 'vo-t', 1.2 * S);
         void k;
       });
+      // repères de forme : lettre encadrée sur la première mesure de chaque apparition d'un passage
+      if (g.mark)
+        ids.forEach((bi) => {
+          const m = markOf(bi);
+          if (!m) return;
+          const w = (1.1 + 0.8 * [...m.text].length) * S;
+          const xm = barBoxes[bi].x + 0.2 * S;
+          const ym = tops[0] - g.above + 0.3 * S;
+          svg += `<g class="fm f${m.c}" data-fo="${m.fo}"><rect x="${f(xm)}" y="${f(ym)}" width="${f(w)}" height="${f(1.9 * S)}" rx="${f(0.4 * S)}" stroke-width="${f(0.12 * S)}"/>${text(xm + w / 2, ym + 1.42 * S, m.text, 'fm-t', 1.35 * S, 'middle')}</g>`;
+        });
       // voiles : mesures hors du passage, portée de la main qui ne joue pas
       if (opts.dimBar || opts.dimStaff) {
         ids.forEach((bi) => {
@@ -7239,6 +7428,11 @@ const App = (() => {
     const off = piece.bars[0] && piece.bars[0].n === 0 ? 0 : 1;
     const pr0 = progOf(it.id);
     const two = piece.staves.length > 1;
+    // forme : passages qui reviennent (calculée une fois par pièce)
+    const form = piece.form || (piece.form = R.form(piece));
+    const fCol = (gi) => (gi % 6) + 1;
+    const occTag = (g, o) => g.letter + (o.shift ? (o.shift > 0 ? '↑' : '↓') : '');
+    const showForm = () => form.groups.length > 0 && S.settings.formShow !== false;
     const st = {
       mode: pr0.mode || 'wait',
       hands: two ? pr0.hands || 'both' : 'both',
@@ -7301,7 +7495,9 @@ const App = (() => {
         <div class="field" id="rp-tempo-f"><span class="lab">Tempo (noire)</span>${stepperHTML('rp-tempo', st.tempoQ, { min: 20, max: 220, step: 2, label: 'le tempo' })}</div>
         <label class="switch"><input type="checkbox" id="rp-loop" ${st.loop ? 'checked' : ''}><span class="sw-track"></span><span>En boucle</span></label>
         <label class="switch" id="rp-inkshow-f" title="Afficher ou masquer les annotations au crayon"><input type="checkbox" id="rp-inkshow" ${S.settings.inkShow !== false ? 'checked' : ''}><span class="sw-track"></span><span>Annotations</span></label>
+        ${form.groups.length ? `<label class="switch" title="Afficher sur la partition les lettres des passages qui reviennent"><input type="checkbox" id="rp-formshow" ${showForm() ? 'checked' : ''}><span class="sw-track"></span><span>Forme</span></label>` : ''}
       </div>
+      <div class="rp-form" id="rp-form"></div>
       <div class="rp-map" id="rp-map" aria-label="Mesures de la pièce"></div>
       <div class="paper score-paper rp-paper" id="rp-paper"></div>
       <div class="rp-dock"><button type="button" class="ink-fab" data-act="ink" aria-pressed="false" aria-label="Annoter la partition" title="Annoter la partition">${icon('pen', 26)}</button><div class="rp-dock-in"><p class="feedback left" id="rp-fb" aria-live="polite"></p><div class="rp-metrics" id="rp-metrics"></div><div class="actions" id="rp-actions"></div></div></div>
@@ -7329,6 +7525,14 @@ const App = (() => {
         ariaLabel: esc(it.title),
         dimBar: (bi) => bi < st.from || bi > st.to,
         dimStaff: (si) => !handsOK(si),
+        marks: showForm()
+          ? (bi) => {
+              const x = form.byBar[bi];
+              if (!x || x.i) return null;
+              const g = form.groups[x.g];
+              return { text: occTag(g, g.occ[x.k]), c: fCol(x.g), fo: `${x.g}:${x.k}` };
+            }
+          : null,
       });
       paper.innerHTML = st.layout.svg;
       st.heads = new Map();
@@ -7351,10 +7555,56 @@ const App = (() => {
       const noted = new Set();
       for (const n of live) if (n.from != null) for (let i = n.from; i <= (n.to != null ? n.to : n.from); i++) noted.add(i);
       $('#rp-map', main).innerHTML = piece.bars
-        .map((b, bi) => `<button type="button" class="mb m${barLevel(pr, bi)}${bi >= st.from && bi <= st.to ? ' sel' : ''}${noted.has(bi) ? ' noted' : ''}" data-bar="${bi}" aria-label="Mesure ${bi + off}${noted.has(bi) ? ', avec une note' : ''}">${(bi + off) % 4 === 1 || bi === 0 || nB <= 24 ? bi + off : ''}</button>`)
+        .map((b, bi) => {
+          // forme : liseré de la couleur du passage, sa lettre à la place du numéro sur sa première mesure
+          const x = form.byBar[bi];
+          const g = x && form.groups[x.g];
+          const num = (bi + off) % 4 === 1 || bi === 0 || nB <= 24 ? bi + off : '';
+          const label = x && !x.i ? occTag(g, g.occ[x.k]) : num;
+          const fa = x ? ` f${x.i ? '' : ' fs'}" style="--fc:var(--form-${fCol(x.g)})` : '';
+          return `<button type="button" class="mb m${barLevel(pr, bi)}${bi >= st.from && bi <= st.to ? ' sel' : ''}${noted.has(bi) ? ' noted' : ''}${fa}" data-bar="${bi}" aria-label="Mesure ${bi + off}${x ? `, passage ${g.letter}` : ''}${noted.has(bi) ? ', avec une note' : ''}">${label}</button>`;
+        })
         .join('');
       const bd = $('#rp-nbadge', main);
       if (bd) bd.textContent = live.length ? String(live.length) : '';
+      drawForm();
+    }
+    /** Légende de la forme : un bouton par passage qui revient, le nombre de mesures différentes. */
+    function drawForm() {
+      const el = $('#rp-form', main);
+      if (!el) return;
+      const busy = st.phase !== 'idle';
+      const chips = form.groups
+        .map((g, gi) => {
+          const on = g.occ.some((o) => o.from === st.from && o.to === st.to);
+          const tr = g.occ.some((o) => o.shift);
+          const where = g.occ.map((o) => o.from + off);
+          return `<button type="button" class="fchip${on ? ' on' : ''}" data-fg="${gi}" style="--fc:var(--form-${fCol(gi)})" ${busy ? 'disabled' : ''} aria-label="Passage ${g.letter} : ${g.len} mesures, ${g.occ.length} fois${tr ? ', dont transposé' : ''}" title="Mesures ${frList(where)}"><b>${g.letter}</b><span>${g.len} mes. × ${g.occ.length}${tr ? ' ↕' : ''}</span></button>`;
+        })
+        .join('');
+      const sum = `${form.distinct} mesure${form.distinct > 1 ? 's' : ''} différente${form.distinct > 1 ? 's' : ''} sur ${form.total}${chips ? '' : ' : aucun passage ne revient tel quel'}`;
+      el.innerHTML = `<span class="lab">Forme</span>${chips ? `<div class="fchips">${chips}</div>` : ''}<span class="muted rp-form-sum">${sum}</span>`;
+    }
+    const frList = (xs) => (xs.length > 1 ? xs.slice(0, -1).join(', ') + ' et ' + xs[xs.length - 1] : String(xs[0]));
+    /** Sélectionne une apparition d'un passage (la suivante si ce passage est déjà sélectionné). */
+    function pickOcc(gi, k = null) {
+      const g = form.groups[gi];
+      if (!g || st.phase !== 'idle') return;
+      if (k == null) {
+        const cur = g.occ.findIndex((o) => o.from === st.from && o.to === st.to);
+        k = cur >= 0 ? (cur + 1) % g.occ.length : 0;
+      }
+      const o = g.occ[k];
+      const first = g.occ[0];
+      st.anchor = null;
+      setRange(o.from, o.to);
+      const span = (x) => `${x.from + off} à ${x.to + off}`;
+      let msg;
+      if (!k) msg = `Passage ${g.letter}, mesures ${span(o)} : il revient aux mesures ${frList(g.occ.slice(1).map((x) => x.from + off + (x.shift ? ` (${R.shiftLabel(x.shift)})` : '')))}.`;
+      else if (!o.shift) msg = `Passage ${g.letter}, ${k + 1}ᵉ fois : mesures ${span(o)}, identiques aux mesures ${span(first)}.`;
+      else msg = `Passage ${g.letter}, ${k + 1}ᵉ fois : mesures ${span(o)}, celles des mesures ${span(first)} transposées ${R.shiftLabel(o.shift)}.`;
+      toast(msg, 4200);
+      scrollToBar(o.from, true);
     }
     const setCls = (ids, cls, on = true) => {
       for (const id of ids) {
@@ -7409,7 +7659,7 @@ const App = (() => {
         a.innerHTML = `<button type="button" class="btn primary big" data-act="go">${icon(st.mode === 'listen' ? 'play' : st.mode === 'tempo' ? 'metronome' : 'play', 22)}<span>${st.result ? (st.mode === 'listen' ? 'Réécouter' : 'Recommencer') : lab}</span></button>${st.result && st.to < nB - 1 ? `<button type="button" class="btn secondary" data-act="next">${icon('arrow', 20)}<span>Passage suivant</span></button>` : ''}${st.mode !== 'listen' ? `<button type="button" class="btn ghost" data-act="listen">${icon('play', 18)}<span>Écouter</span></button>` : ''}`;
       }
       $('#rp-tempo-f', main).hidden = st.mode === 'wait';
-      $$('.rp-opts .chip, .rp-opts .st-btn, .rp-opts input, .rp-opts [data-act]', main).forEach((b) => (b.disabled = busy));
+      $$('.rp-opts .chip, .rp-opts .st-btn, .rp-opts input, .rp-opts [data-act], #rp-form .fchip', main).forEach((b) => (b.disabled = busy));
       if (!busy) $('#rp-inkshow', main).disabled = !inkLive().length;
       $('.ink-fab', main).classList.toggle('dim', st.phase === 'wait' || st.phase === 'play' || st.phase === 'listen');
       Sync.onView(); // fin d'exercice : les envois en attente peuvent partir
@@ -8192,6 +8442,10 @@ const App = (() => {
         S.settings.inkShow = e.target.checked;
         persist('settings');
         renderInk();
+      } else if (e.target.id === 'rp-formshow') {
+        S.settings.formShow = e.target.checked;
+        persist('settings');
+        draw();
       }
     });
 
@@ -8226,6 +8480,11 @@ const App = (() => {
     }
     paper.addEventListener('click', (e) => {
       if (!st.layout || st.phase !== 'idle') return;
+      const fm = e.target.closest('[data-fo]');
+      if (fm) {
+        const [gi, k] = fm.dataset.fo.split(':').map(Number);
+        return pickOcc(gi, k);
+      }
       const svg = paper.querySelector('svg');
       if (!svg) return;
       const r = svg.getBoundingClientRect();
@@ -8237,6 +8496,10 @@ const App = (() => {
     $('#rp-map', main).addEventListener('click', (e) => {
       const b = e.target.closest('[data-bar]');
       if (b) tapBar(+b.dataset.bar);
+    });
+    $('#rp-form', main).addEventListener('click', (e) => {
+      const b = e.target.closest('[data-fg]');
+      if (b && !b.disabled) pickOcc(+b.dataset.fg);
     });
     wireChips($('.rp-opts', main), (k, v) => {
       if (k === 'mode') st.mode = v;
